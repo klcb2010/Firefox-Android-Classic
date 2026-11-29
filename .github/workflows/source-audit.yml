@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       source_ref:
-        description: "Mozilla source ref (branch, tag, or commit)"
+        description: "Mozilla Firefox source tag, branch, or commit"
         required: true
         default: "FIREFOX_148_0_2_RELEASE"
 
@@ -18,21 +18,26 @@ concurrency:
 jobs:
   audit:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - name: Checkout mod repository
         uses: actions/checkout@v4
 
-      - name: Install Mercurial and ripgrep
+      - name: Install ripgrep
         run: |
           sudo apt-get update
-          sudo apt-get install -y mercurial ripgrep
+          sudo apt-get install -y ripgrep
 
-      - name: Fetch Mozilla source
+      - name: Fetch only Android frontend source
         env:
           SOURCE_REF: ${{ inputs.source_ref }}
         run: |
-          hg clone --stream --updaterev "$SOURCE_REF" https://hg.mozilla.org/mozilla-central mozilla-central
+          git init mozilla-central
+          git -C mozilla-central remote add origin https://github.com/mozilla-firefox/firefox.git
+          git -C mozilla-central fetch --filter=blob:none --depth=1 origin "$SOURCE_REF"
+          git -C mozilla-central sparse-checkout init --cone
+          git -C mozilla-central sparse-checkout set mobile/android/fenix mobile/android/android-components
+          git -C mozilla-central checkout --detach FETCH_HEAD
 
       - name: Audit Android frontend
         run: |
