@@ -71,9 +71,9 @@ jobs:
             ~/.mozbuild/toolchains
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: firefox-android-${{ runner.os }}-${{ inputs.source_ref }}-${{ inputs.classic_ref }}
+          key: firefox-android-v2-${{ runner.os }}-${{ inputs.source_ref }}-${{ inputs.classic_ref }}
           restore-keys: |
-            firefox-android-${{ runner.os }}-
+            firefox-android-v2-${{ runner.os }}-
 
       - name: Bootstrap Firefox for Android
         working-directory: mozilla-central
