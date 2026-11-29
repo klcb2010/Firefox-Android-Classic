@@ -67,6 +67,20 @@ jobs:
             printf '%s' "$SOURCE_REF" > "$CACHED_REF_FILE"
           fi
 
+      - name: Save Mozilla source cache immediately
+        uses: actions/cache/save@v4
+        with:
+          path: mozilla-central
+          key: firefox-source-v2-${{ runner.os }}-${{ inputs.source_ref }}
+
+      - name: Verify Mozilla source cache is saved
+        run: |
+          test -d mozilla-central/.git
+          test -f mozilla-central/.git/cached-source-ref
+          test "$(cat mozilla-central/.git/cached-source-ref)" = "${{ inputs.source_ref }}"
+          git -C mozilla-central rev-parse --verify HEAD
+          echo "::notice::Mozilla source cache saved or already present for ${{ inputs.source_ref }}."
+
       - name: Inject mod/148 into current Firefox source
         env:
           CLASSIC_REF: ${{ inputs.classic_ref }}
