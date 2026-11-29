@@ -8,9 +8,13 @@ on:
         required: true
         default: "FIREFOX_161_0_RELEASE"
       classic_ref:
-        description: "Fenix / Android Components UI baseline"
+        description: "Classic UI baseline used by mod/148"
         required: true
         default: "FIREFOX_148_0_2_RELEASE"
+      version_name:
+        description: "Output APK / artifact version suffix"
+        required: true
+        default: "161"
 
 permissions:
   contents: read
@@ -40,8 +44,8 @@ jobs:
         env:
           CLASSIC_REF: ${{ inputs.classic_ref }}
         run: |
-          chmod +x mod/*.sh
-          mod/restore-classic-frontend.sh mozilla-central "$CLASSIC_REF"
+          chmod +x mod/148/*.sh
+          mod/148/apply.sh mozilla-central "$CLASSIC_REF"
           git -C mozilla-central diff --check
           git -C mozilla-central diff --stat -- mobile/android/fenix
 
@@ -79,17 +83,20 @@ jobs:
 
       - name: Collect APKs
         working-directory: mozilla-central
+        env:
+          VERSION_NAME: ${{ inputs.version_name }}
         run: |
           mkdir -p ../apk-output
-          find . -type f -path '*/fenix/app/outputs/apk/debug/*.apk' -exec cp '{}' ../apk-output/ \; 2>/dev/null || true
+          APK_SOURCE="$(find . -type f -path '*/fenix/app/outputs/apk/debug/*.apk' -print -quit)"
+          test -n "$APK_SOURCE"
+          cp "$APK_SOURCE" "../apk-output/Firefox-Android-Classic-${VERSION_NAME}.apk"
           cp classic-ui-security-delta.txt ../apk-output/
           find ../apk-output -maxdepth 1 -type f -print
-          test -n "$(find ../apk-output -maxdepth 1 -type f -name '*.apk' -print -quit)"
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: Firefox-Android-Classic-debug
+          name: Firefox-Android-Classic-${{ inputs.version_name }}
           path: apk-output/*
           if-no-files-found: error
           retention-days: 14
