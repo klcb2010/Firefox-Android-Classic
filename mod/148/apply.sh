@@ -33,6 +33,7 @@ fi
 
 echo "== 应用当前版本可用的经典界面默认设置 =="
 "$MOD_DIR/apply-classic-ui.sh" "$ROOT"
+"$MOD_DIR/apply-miui-strictmode.sh" "$ROOT"
 
 FENIX_SETTINGS_AFTER="$(sha256sum "$ROOT/mobile/android/fenix/settings.gradle" | cut -d' ' -f1)"
 FENIX_ROOT_BUILD_AFTER="$(sha256sum "$ROOT/mobile/android/fenix/build.gradle" | cut -d' ' -f1)"
