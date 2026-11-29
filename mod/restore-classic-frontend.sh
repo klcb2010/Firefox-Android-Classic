@@ -92,7 +92,7 @@ done
 
 echo
 {
-  echo "Firefox 161 stable vs Firefox 148.0.2 Fenix app-source changes"
+  echo "Current Mozilla source vs Firefox 148.0.2 Fenix app-source changes"
   echo "Classic baseline: $CLASSIC_SHA"
   echo "Current source: $(git -C "$ROOT" rev-parse HEAD)"
   echo
