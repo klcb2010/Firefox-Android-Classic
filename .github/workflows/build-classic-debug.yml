@@ -117,7 +117,12 @@ jobs:
 
       - name: Bootstrap Firefox for Android
         working-directory: mozilla-central
+        shell: bash
         run: |
+          set -euo pipefail
+          # The Android NDK cache may contain an older/partial extraction.
+          # mach bootstrap unzips interactively and fails on overwrite prompts in CI.
+          rm -rf "$HOME/.mozbuild/android-ndk-r30"
           ./mach --no-interactive bootstrap --application-choice="GeckoView/Firefox for Android"
           touch mozconfig
           grep -q -- '--enable-artifact-builds' mozconfig || echo 'ac_add_options --enable-artifact-builds' >> mozconfig
