@@ -33,9 +33,9 @@ overrides = {
 
 for name, value in overrides.items():
     pattern = re.compile(
-        rf"(?P<prefix>\\bvar\\s+{re.escape(name)}\\s+by\\s+booleanPreference\\s*\\()"
+        rf"(?P<prefix>\bvar\s+{re.escape(name)}\s+by\s+booleanPreference\s*\()"
         rf"(?P<body>.*?)"
-        rf"(?P<suffix>\\n\\s*\\))",
+        rf"(?P<suffix>\n\s*\))",
         re.DOTALL,
     )
     matches = list(pattern.finditer(source))
@@ -47,7 +47,7 @@ for name, value in overrides.items():
 
     match = matches[0]
     body = match.group("body")
-    default_pattern = re.compile(r"(?m)^(\\s*default\\s*=\\s*)(?:\\{[^}]*\\}|[^,\\n]+)")
+    default_pattern = re.compile(r"(?m)^(\s*default\s*=\s*)(?:\{[^}]*\}|[^,\n]+)")
     updated, count = default_pattern.subn(lambda m: m.group(1) + value, body, count=1)
     if count != 1:
         raise SystemExit(f"无法安全修改 {name}：未找到唯一 default 参数")
