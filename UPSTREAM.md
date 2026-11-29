@@ -13,7 +13,7 @@ The project repository stores only project-owned scripts, focused source overlay
 ## Workflows
 
 - **Classic UI source audit** checks the classic UI feature switches against the requested Mozilla source ref and uploads an audit report.
-- **Build Firefox Android Classic (debug)** fetches the current stable Mozilla source (161.0 by default), overlays the 148.0.2 Fenix app source and its matching Nimbus / Glean definitions, keeps current GeckoView and Android Components unchanged, preserves the current Gradle build scripts while adding the four legacy UI module dependencies, applies classic UI defaults, and builds a debug APK artifact.
+- **Build Firefox Android Classic (debug)** fetches the current stable Mozilla source (161.0 by default), overlays the 148.0.2 Fenix app source and its matching Nimbus / Glean definitions, keeps current GeckoView and Android Components unchanged, preserves the current Gradle build scripts and ensures the legacy UI module dependencies are present, applies classic UI defaults, and builds a debug APK artifact.
 
 ## Implementation rule
 
