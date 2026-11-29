@@ -237,13 +237,20 @@ jobs:
           set -euo pipefail
           [[ "$VERSION_NAME" =~ ^[0-9]+([.][0-9]+)*$ ]] || { echo "::error::version_name 只能使用数字和点"; exit 1; }
           mkdir -p ../apk-output
-          APK_SOURCE="$(find . -type f -path '*/fenix/app/outputs/apk/debug/*.apk' -print -quit)"
-          test -n "$APK_SOURCE"
+          APK_DIRS="$(find . -type d -path '*/fenix/app/outputs/apk/debug' -print)"
+          echo "== Generated Fenix debug APKs =="
+          find . -type f -path '*/fenix/app/outputs/apk/debug/*.apk' -print
+          APK_SOURCE="$(find . -type f -path '*/fenix/app/outputs/apk/debug/*arm64-v8a*.apk' -print -quit)"
+          if [[ -z "$APK_SOURCE" ]]; then
+            echo "::error::没有生成 arm64-v8a ABI split APK。"
+            exit 1
+          fi
           APK_OUTPUT="../apk-output/Firefox-Android-Classic-${VERSION_NAME}.apk"
           cp "$APK_SOURCE" "$APK_OUTPUT"
+          echo "Selected ARM64 APK: $APK_SOURCE"
           echo "== Verify ARM64 GeckoView runtime =="
           if ! unzip -Z1 "$APK_OUTPUT" | grep -Fxq 'lib/arm64-v8a/libxul.so'; then
-            echo "::error::APK 缺少 lib/arm64-v8a/libxul.so，禁止上传和发布。"
+            echo "::error::ARM64 APK 缺少 lib/arm64-v8a/libxul.so，禁止上传和发布。"
             unzip -Z1 "$APK_OUTPUT" | grep -E '^lib/|libxul' || true
             exit 1
           fi
