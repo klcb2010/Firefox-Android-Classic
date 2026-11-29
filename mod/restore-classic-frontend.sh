@@ -10,7 +10,7 @@ if [[ ! -d "$ROOT/.git" || ! -d "$ROOT/mobile/android/geckoview" || ! -d "$ROOT/
   exit 1
 fi
 
-echo "== 记录当前构建系统 / GeckoView / Android Components =="
+echo "== 记录当前 Fenix Gradle 构建入口 =="
 FENIX_SETTINGS_BEFORE="$(sha256sum "$ROOT/mobile/android/fenix/settings.gradle" | cut -d' ' -f1)"
 FENIX_ROOT_BUILD_BEFORE="$(sha256sum "$ROOT/mobile/android/fenix/build.gradle" | cut -d' ' -f1)"
 
