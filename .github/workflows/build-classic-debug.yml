@@ -1,6 +1,12 @@
 name: Build Firefox Android Classic (debug)
 
 on:
+  # Editing the build pipeline also validates it immediately.
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/build-classic-debug.yml
   workflow_dispatch:
     inputs:
       source_ref:
@@ -26,6 +32,10 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
+    env:
+      SOURCE_REF: ${{ inputs.source_ref || 'FIREFOX_161_0_RELEASE' }}
+      CLASSIC_REF: ${{ inputs.classic_ref || 'FIREFOX_148_0_2_RELEASE' }}
+      VERSION_NAME: ${{ inputs.version_name || '161' }}
     timeout-minutes: 240
     steps:
       - name: Checkout mod repository
@@ -35,7 +45,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: mozilla-central
-          key: firefox-source-v2-${{ runner.os }}-${{ inputs.source_ref }}
+          key: firefox-source-v2-${{ runner.os }}-${{ env.SOURCE_REF }}
           restore-keys: |
             firefox-source-v2-${{ runner.os }}-
 
@@ -52,7 +62,7 @@ jobs:
       - name: Reuse cached Mozilla Firefox source
         id: source-cache
         env:
-          SOURCE_REF: ${{ inputs.source_ref }}
+          SOURCE_REF: ${{ env.SOURCE_REF }}
         run: |
           git -C mozilla-central remote set-url origin https://github.com/mozilla-firefox/firefox.git
           CACHED_REF_FILE="mozilla-central/.git/cached-source-ref"
@@ -71,19 +81,17 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: mozilla-central
-          key: firefox-source-v2-${{ runner.os }}-${{ inputs.source_ref }}
+          key: firefox-source-v2-${{ runner.os }}-${{ env.SOURCE_REF }}
 
       - name: Verify Mozilla source cache is saved
         run: |
           test -d mozilla-central/.git
           test -f mozilla-central/.git/cached-source-ref
-          test "$(cat mozilla-central/.git/cached-source-ref)" = "${{ inputs.source_ref }}"
+          test "$(cat mozilla-central/.git/cached-source-ref)" = "${{ env.SOURCE_REF }}"
           git -C mozilla-central rev-parse --verify HEAD
-          echo "::notice::Mozilla source cache saved or already present for ${{ inputs.source_ref }}."
+          echo "::notice::Mozilla source cache saved or already present for ${{ env.SOURCE_REF }}."
 
       - name: Inject mod/148 into current Firefox source
-        env:
-          CLASSIC_REF: ${{ inputs.classic_ref }}
         run: |
           chmod +x mod/148/*.sh
           mod/148/apply.sh mozilla-central "$CLASSIC_REF"
@@ -103,7 +111,7 @@ jobs:
             ~/.mozbuild/nimbus-fml
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: firefox-android-v2-${{ runner.os }}-${{ inputs.source_ref }}-${{ inputs.classic_ref }}
+          key: firefox-android-v2-${{ runner.os }}-${{ env.SOURCE_REF }}-${{ env.CLASSIC_REF }}
           restore-keys: |
             firefox-android-v2-${{ runner.os }}-
 
@@ -158,18 +166,64 @@ jobs:
           test -x "$HOME/.mozbuild/nimbus-fml/nimbus-fml"
           echo "Both Android host toolchains are installed in ~/.mozbuild."
           
+      - name: Check Gradle Kotlin DSL plugin repository
+        working-directory: mozilla-central
+        shell: bash
+        run: |
+          set -euo pipefail
+          plugin_pom="https://plugins.gradle.org/m2/org/gradle/kotlin/org.gradle.kotlin.kotlin-dsl.gradle.plugin/6.7.6/org.gradle.kotlin.kotlin-dsl.gradle.plugin-6.7.6.pom"
+          echo "Checking Gradle Plugin Portal before building..."
+          curl --fail --location --silent --show-error \
+            --retry 4 --retry-all-errors --retry-delay 3 \
+            --connect-timeout 20 --max-time 60 \
+            "$plugin_pom" -o /tmp/kotlin-dsl-plugin.pom
+          grep -q '<project' /tmp/kotlin-dsl-plugin.pom
+          echo "Gradle Kotlin DSL 6.7.6 plugin marker is reachable."
+
       - name: Build current GeckoView artifacts
         working-directory: mozilla-central
-        run: ./mach build
+        shell: bash
+        run: |
+          set -uo pipefail
+          for attempt in 1 2 3; do
+            echo "::group::GeckoView build attempt $attempt/3"
+            if ./mach build; then
+              echo "::endgroup::"
+              exit 0
+            fi
+            status=$?
+            echo "::endgroup::"
+            if [[ "$attempt" -lt 3 ]]; then
+              echo "::warning::GeckoView build attempt $attempt failed (exit $status); retrying after 20 seconds."
+              sleep 20
+            fi
+          done
+          echo "::error::GeckoView build failed after 3 attempts."
+          exit 1
 
       - name: Build Fenix debug APK
         working-directory: mozilla-central
-        run: ./mach gradle fenix:assembleDebug --stacktrace
+        shell: bash
+        run: |
+          set -uo pipefail
+          for attempt in 1 2 3; do
+            echo "::group::Fenix APK build attempt $attempt/3"
+            if ./mach gradle fenix:assembleDebug --stacktrace; then
+              echo "::endgroup::"
+              exit 0
+            fi
+            status=$?
+            echo "::endgroup::"
+            if [[ "$attempt" -lt 3 ]]; then
+              echo "::warning::Fenix build attempt $attempt failed (exit $status); retrying after 20 seconds."
+              sleep 20
+            fi
+          done
+          echo "::error::Fenix APK build failed after 3 attempts."
+          exit 1
 
       - name: Collect APKs
         working-directory: mozilla-central
-        env:
-          VERSION_NAME: ${{ inputs.version_name }}
         run: |
           [[ "$VERSION_NAME" =~ ^[0-9]+([.][0-9]+)*$ ]] || { echo "::error::version_name 只能使用数字和点"; exit 1; }
           mkdir -p ../apk-output
@@ -182,7 +236,7 @@ jobs:
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: Firefox-Android-Classic-${{ inputs.version_name }}
+          name: Firefox-Android-Classic-${{ env.VERSION_NAME }}
           path: apk-output/*
           if-no-files-found: error
           retention-days: 14
