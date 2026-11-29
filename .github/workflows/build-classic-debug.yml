@@ -42,6 +42,8 @@ jobs:
         run: |
           chmod +x mod/*.sh
           mod/restore-classic-frontend.sh mozilla-central "$CLASSIC_REF"
+          git -C mozilla-central diff --check
+          git -C mozilla-central diff --stat -- mobile/android/fenix
 
       - name: Cache Android build dependencies
         uses: actions/cache@v4
