@@ -24,7 +24,8 @@ echo "== 获取经典 Fenix 前端基准：$CLASSIC_REF =="
 git -C "$ROOT" fetch --filter=blob:none --depth=1 "$UPSTREAM_URL" "$CLASSIC_REF"
 CLASSIC_SHA="$(git -C "$ROOT" rev-parse FETCH_HEAD)"
 
-echo "== 只覆盖旧版 Fenix 应用源码和对应 Nimbus / Glean 定义 =="
+echo "== 替换为完整的 148.0.2 Fenix 应用源码，避免混入当前版本残留文件 =="
+rm -rf "$ROOT/mobile/android/fenix/app/src"
 git -C "$ROOT" archive "$CLASSIC_SHA" \
   mobile/android/fenix/app/src \
   mobile/android/fenix/app/nimbus.fml.yaml \
