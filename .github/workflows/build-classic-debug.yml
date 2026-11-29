@@ -40,7 +40,7 @@ jobs:
           git -C mozilla-central fetch --filter=blob:none --depth=1 origin "$SOURCE_REF"
           git -C mozilla-central checkout --detach FETCH_HEAD
 
-      - name: Restore classic Fenix UI and keep current GeckoView
+      - name: Inject mod/148 into current Firefox source
         env:
           CLASSIC_REF: ${{ inputs.classic_ref }}
         run: |
@@ -86,6 +86,7 @@ jobs:
         env:
           VERSION_NAME: ${{ inputs.version_name }}
         run: |
+          [[ "$VERSION_NAME" =~ ^[0-9]+([.][0-9]+)*$ ]] || { echo "::error::version_name 只能使用数字和点"; exit 1; }
           mkdir -p ../apk-output
           APK_SOURCE="$(find . -type f -path '*/fenix/app/outputs/apk/debug/*.apk' -print -quit)"
           test -n "$APK_SOURCE"
