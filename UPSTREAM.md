@@ -2,9 +2,9 @@
 
 - Canonical source: https://github.com/mozilla-firefox/firefox
 - Mozilla Central mirror: https://hg.mozilla.org/mozilla-central/
-- Current GeckoView source: selected current Mozilla revision (default: `main`)
-- Current Android Components source: selected current Mozilla revision (default: `main`)
-- Current Fenix Gradle build configuration: selected current Mozilla revision
+- Current GeckoView source: Firefox for Android 161.0 stable (default: `FIREFOX_161_0_RELEASE`)
+- Current Android Components source: same Firefox 161.0 stable source tree
+- Current Fenix Gradle build configuration: same Firefox 161.0 stable source tree
 - Classic Fenix app-source baseline: Firefox for Android 148.0.2
 - Classic baseline ref: `FIREFOX_148_0_2_RELEASE`
 
@@ -13,7 +13,7 @@ The project repository stores only project-owned scripts, focused source overlay
 ## Workflows
 
 - **Classic UI source audit** checks the classic UI feature switches against the requested Mozilla source ref and uploads an audit report.
-- **Build Firefox Android Classic (debug)** fetches current Mozilla source, overlays the 148.0.2 Fenix app source and its matching Nimbus / Glean definitions, keeps current GeckoView and Android Components unchanged, preserves the current Gradle build scripts while adding the four legacy UI module dependencies, applies classic UI defaults, and builds a debug APK artifact.
+- **Build Firefox Android Classic (debug)** fetches the current stable Mozilla source (161.0 by default), overlays the 148.0.2 Fenix app source and its matching Nimbus / Glean definitions, keeps current GeckoView and Android Components unchanged, preserves the current Gradle build scripts while adding the four legacy UI module dependencies, applies classic UI defaults, and builds a debug APK artifact.
 
 ## Implementation rule
 
