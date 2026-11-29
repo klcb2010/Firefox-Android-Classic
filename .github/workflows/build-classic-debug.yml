@@ -135,7 +135,7 @@ jobs:
             source_path="$(find "$PWD" "$HOME/.mozbuild" -type f -name "$tool_name" -print -quit)"
             if [[ -z "$source_path" ]]; then
               echo "::error::Unable to find executable $tool_name after fetching $toolchain_name."
-              find "$PWD" "$HOME/.mozbuild" -maxdepth 8 \\( -iname "*$tool_name*" \\) -print || true
+              find "$PWD" "$HOME/.mozbuild" -maxdepth 8 -iname "*$tool_name*" -print || true
               exit 1
             fi
 
