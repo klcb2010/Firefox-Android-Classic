@@ -40,6 +40,6 @@ rg -n -i --glob '*.kt' \
 echo
 echo "== Candidate UI source files =="
 rg -l --glob '*.kt' \
-  'BrowserToolbarComposable|BrowserToolbarView|TabManagementFeatureHelper|TabsTray' \
+  'BrowserToolbarComposable|BrowserToolbarView|DefaultToolbarMenu|MenuDialogFragment|TabManagementFeatureHelper|TabsTray' \
   "$FENIX/app/src/main/java" "$ANDROID_COMPONENTS/components" \
   | sort | sed -n '1,300p'
