@@ -100,6 +100,7 @@ jobs:
             ~/.mozbuild/package-frontend
             ~/.mozbuild/toolchains
             ~/.mozbuild/embedded-uniffi-bindgen
+            ~/.mozbuild/nimbus-fml
             ~/.gradle/caches
             ~/.gradle/wrapper
           key: firefox-android-v2-${{ runner.os }}-${{ inputs.source_ref }}-${{ inputs.classic_ref }}
@@ -116,25 +117,43 @@ jobs:
           echo "== mozconfig =="
           cat mozconfig
 
-      - name: Install embedded UniFFI bindgen toolchain
+      - name: Install Android host toolchains
         working-directory: mozilla-central
+        shell: bash
         run: |
-          ./mach artifact toolchain --from-build linux64-embedded-uniffi-bindgen --verbose
-          echo "== Verify embedded UniFFI bindgen =="
-          BINDGEN="$(find "$PWD" "$HOME/.mozbuild" -type f -name 'embedded-uniffi-bindgen' -print -quit)"
-          if [[ -z "$BINDGEN" ]]; then
-            echo "::error::Toolchain archive was downloaded, but the embedded-uniffi-bindgen executable was not found."
-            echo "== Search extracted toolchain files =="
-            find "$PWD" "$HOME/.mozbuild" -maxdepth 8 \( -iname '*uniffi*bindgen*' -o -iname '*bindgen*' \) -print || true
-            echo "== Archive contents =="
-            find "$PWD" "$HOME/.mozbuild/toolchains" -type f -name 'embedded-uniffi-bindgen.tar.zst' -print -exec tar --zstd -tf {} \; || true
-            exit 1
-          fi
-          chmod +x "$BINDGEN"
-          echo "Using embedded UniFFI bindgen: $BINDGEN"
-          test -x "$BINDGEN"
-          echo "Embedded UniFFI bindgen is present and executable."
+          set -euo pipefail
 
+          install_mozbuild_tool() {
+            local tool_name="$1"
+            local toolchain_name="$2"
+            local source_path
+            local destination="$HOME/.mozbuild/$tool_name/$tool_name"
+
+            echo "== Fetch $tool_name toolchain =="
+            ./mach artifact toolchain --from-build "$toolchain_name" --verbose
+
+            source_path="$(find "$PWD" "$HOME/.mozbuild" -type f -name "$tool_name" -print -quit)"
+            if [[ -z "$source_path" ]]; then
+              echo "::error::Unable to find executable $tool_name after fetching $toolchain_name."
+              find "$PWD" "$HOME/.mozbuild" -maxdepth 8 \\( -iname "*$tool_name*" \\) -print || true
+              exit 1
+            fi
+
+            install -D -m 0755 "$source_path" "$destination"
+            test -x "$destination"
+            echo "Installed $tool_name to $destination"
+          }
+
+          # moz.configure check_prog() searches the Mozilla state directory
+          # (~/.mozbuild), not arbitrary directories inside the source checkout.
+          install_mozbuild_tool embedded-uniffi-bindgen linux64-embedded-uniffi-bindgen
+          install_mozbuild_tool nimbus-fml linux64-nimbus-fml
+
+          echo "== Verify Mozilla host toolchains =="
+          test -x "$HOME/.mozbuild/embedded-uniffi-bindgen/embedded-uniffi-bindgen"
+          test -x "$HOME/.mozbuild/nimbus-fml/nimbus-fml"
+          echo "Both Android host toolchains are installed in ~/.mozbuild."
+          
       - name: Build current GeckoView artifacts
         working-directory: mozilla-central
         run: ./mach build
