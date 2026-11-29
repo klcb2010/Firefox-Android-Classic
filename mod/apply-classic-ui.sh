@@ -18,8 +18,8 @@ path = Path(sys.argv[1])
 source = path.read_text(encoding="utf-8")
 
 # Keep the legacy View toolbar, classic menu, and classic tab manager.
-# Only defaults are changed; GeckoView, browser engine, sync, extensions,
-# security code, and the underlying UI implementations remain untouched.
+# Only feature defaults are changed; GeckoView, security code, sync,
+# extensions, and the underlying UI implementations remain untouched.
 overrides = {
     "shouldUseComposableToolbar": "FxNimbus.features.composableToolbar.value().enabled",
     "toolbarRedesignEnabled": "FxNimbus.features.toolbarRedesignOption.value().showOptions",
@@ -33,22 +33,37 @@ overrides = {
 
 for name, expression in overrides.items():
     pattern = re.compile(
-        rf"(var {re.escape(name)} by booleanPreference\(\n"
-        rf"(?:(?!\n    \)).)*?default = )\{{\s*"
-        rf"{re.escape(expression)}\s*\}}",
+        rf"(?P<prefix>var {re.escape(name)} by booleanPreference\()"
+        rf"(?P<body>.*?)"
+        rf"(?P<suffix>\n    \))",
         re.DOTALL,
     )
-    source, count = pattern.subn(r"\1false", source, count=1)
-    if count != 1:
+    matches = list(pattern.finditer(source))
+    if len(matches) != 1:
         raise SystemExit(
-            f"无法安全修改 {name}：预期匹配 1 处，实际匹配 {count} 处。"
+            f"无法安全修改 {name}：预期找到 1 个属性块，实际找到 {len(matches)} 个。"
+        )
+
+    match = matches[0]
+    body = match.group("body")
+    if re.search(r"\bdefault\s*=\s*false\b", body):
+        print(f"  - {name}: already false")
+        continue
+
+    expected = f"default = {{ {expression} }}"
+    if body.count(expected) != 1:
+        raise SystemExit(
+            f"无法安全修改 {name}：未找到预期默认值表达式。"
             "源码结构可能已变化，停止应用补丁。"
         )
 
-path.write_text(source, encoding="utf-8")
-print("Classic UI overrides applied:")
-for name in overrides:
+    body = body.replace(expected, "default = false", 1)
+    replacement = match.group("prefix") + body + match.group("suffix")
+    source = source[:match.start()] + replacement + source[match.end():]
     print(f"  - {name}: false")
+
+path.write_text(source, encoding="utf-8")
+print("Classic UI overrides applied.")
 PY
 
 echo "经典 UI 补丁已应用：$SETTINGS"
