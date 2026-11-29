@@ -68,6 +68,7 @@ jobs:
             ~/.mozbuild/android-ndk-*
             ~/.mozbuild/jdk-*
             ~/.mozbuild/package-frontend
+            ~/.mozbuild/toolchains
             ~/.gradle/caches
             ~/.gradle/wrapper
           key: firefox-android-${{ runner.os }}-${{ inputs.source_ref }}-${{ inputs.classic_ref }}
@@ -83,6 +84,13 @@ jobs:
           grep -q 'MOZ_OBJDIR' mozconfig || echo 'mk_add_options MOZ_OBJDIR=./objdir-frontend' >> mozconfig
           echo "== mozconfig =="
           cat mozconfig
+
+      - name: Install embedded UniFFI bindgen toolchain
+        working-directory: mozilla-central
+        run: |
+          ./mach artifact toolchain --from-build linux64-embedded-uniffi-bindgen --verbose
+          echo "== Verify embedded UniFFI bindgen =="
+          find objdir-frontend/dist -type f -name 'embedded-uniffi-bindgen' -print -quit | grep -q .
 
       - name: Build current GeckoView artifacts
         working-directory: mozilla-central
@@ -112,6 +120,7 @@ jobs:
           path: apk-output/*
           if-no-files-found: error
           retention-days: 14
+
       - name: Clean source tree before caching
         if: always()
         run: |
@@ -119,4 +128,3 @@ jobs:
             git -C mozilla-central reset --hard HEAD || true
             git -C mozilla-central clean -fdx || true
           fi
-
