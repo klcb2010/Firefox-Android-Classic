@@ -23,7 +23,7 @@ on:
         default: "161"
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: firefox-classic-debug-build
@@ -121,6 +121,7 @@ jobs:
           ./mach --no-interactive bootstrap --application-choice="GeckoView/Firefox for Android"
           touch mozconfig
           grep -q -- '--enable-artifact-builds' mozconfig || echo 'ac_add_options --enable-artifact-builds' >> mozconfig
+          grep -Eq '^[[:space:]]*ac_add_options[[:space:]]+--target=aarch64([[:space:]]|$)' mozconfig || echo 'ac_add_options --target=aarch64' >> mozconfig
           grep -q 'MOZ_OBJDIR' mozconfig || echo 'mk_add_options MOZ_OBJDIR=./objdir-frontend' >> mozconfig
           echo "== mozconfig =="
           cat mozconfig
@@ -231,7 +232,65 @@ jobs:
           mkdir -p ../apk-output
           APK_SOURCE="$(find . -type f -path '*/fenix/app/outputs/apk/debug/*.apk' -print -quit)"
           test -n "$APK_SOURCE"
-          cp "$APK_SOURCE" "../apk-output/Firefox-Android-Classic-${VERSION_NAME}.apk"
+          APK_OUTPUT="../apk-output/Firefox-Android-Classic-${VERSION_NAME}.apk"
+          cp "$APK_SOURCE" "$APK_OUTPUT"
+          echo "== Verify ARM64 GeckoView runtime ==" 
+          unzip -Z1 "$APK_OUTPUT" | grep -Eq '^lib/arm64-v8a/libxul\.so
+          find ../apk-output -maxdepth 1 -type f -print
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Firefox-Android-Classic-${{ env.VERSION_NAME }}
+          path: apk-output/*
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: Firefox-Android-Classic-${{ env.VERSION_NAME }}
+          name: Firefox Android Classic ${{ env.VERSION_NAME }}
+          target_commitish: ${{ github.sha }}
+          body: |
+            Firefox Android Classic ${{ env.VERSION_NAME }}
+
+            - GeckoView source: `${{ env.SOURCE_REF }}`
+            - Classic UI baseline: `${{ env.CLASSIC_REF }}`
+            - ARM64 native GeckoView runtime verified before publishing.
+          files: apk-output/Firefox-Android-Classic-${{ env.VERSION_NAME }}.apk
+          draft: false
+          prerelease: false
+          generate_release_notes: false
+
+      - name: Remove generated build output while preserving cached source
+        if: always()
+        run: |
+          rm -rf mozilla-central/objdir-frontend
+ || {
+            echo "::error::APK 缺少 lib/arm64-v8a/libxul.so，禁止上传和发布。"
+            unzip -Z1 "$APK_OUTPUT" | grep -E '^lib/|libxul' || true
+            exit 1
+          }
+          unzip -Z1 "$APK_OUTPUT" | grep -Eq '^lib/arm64-v8a/libmozglue\.so
+          find ../apk-output -maxdepth 1 -type f -print
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Firefox-Android-Classic-${{ env.VERSION_NAME }}
+          path: apk-output/*
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Remove generated build output while preserving cached source
+        if: always()
+        run: |
+          rm -rf mozilla-central/objdir-frontend
+ || {
+            echo "::error::APK 缺少 ARM64 libmozglue.so，禁止发布。"
+            exit 1
+          }
           cp classic-ui-security-delta.txt ../apk-output/
           find ../apk-output -maxdepth 1 -type f -print
 
