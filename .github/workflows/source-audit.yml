@@ -1,0 +1,48 @@
+name: Classic UI source audit
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: "Mozilla source ref (branch, tag, or commit)"
+        required: true
+        default: "FIREFOX_148_0_2_RELEASE"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: source-audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout mod repository
+        uses: actions/checkout@v4
+
+      - name: Install Mercurial and ripgrep
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mercurial ripgrep
+
+      - name: Fetch Mozilla source
+        env:
+          SOURCE_REF: ${{ inputs.source_ref }}
+        run: |
+          hg clone --stream --updaterev "$SOURCE_REF" https://hg.mozilla.org/mozilla-central mozilla-central
+
+      - name: Audit Android frontend
+        run: |
+          chmod +x scripts/inspect-ui.sh
+          scripts/inspect-ui.sh mozilla-central | tee classic-ui-audit.txt
+
+      - name: Upload audit report
+        uses: actions/upload-artifact@v4
+        with:
+          name: classic-ui-source-audit
+          path: classic-ui-audit.txt
+          if-no-files-found: error
+          retention-days: 14
