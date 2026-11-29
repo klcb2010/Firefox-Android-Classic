@@ -31,14 +31,25 @@ jobs:
       - name: Checkout mod repository
         uses: actions/checkout@v4
 
-      - name: Fetch Mozilla Firefox source
+      - name: Cache Mozilla Firefox source tree
+        uses: actions/cache@v4
+        with:
+          path: mozilla-central
+          key: firefox-source-${{ runner.os }}-${{ inputs.source_ref }}
+          restore-keys: |
+            firefox-source-${{ runner.os }}-
+
+      - name: Fetch or refresh Mozilla Firefox source
         env:
           SOURCE_REF: ${{ inputs.source_ref }}
         run: |
-          git init mozilla-central
-          git -C mozilla-central remote add origin https://github.com/mozilla-firefox/firefox.git
+          if [[ ! -d mozilla-central/.git ]]; then
+            git init mozilla-central
+            git -C mozilla-central remote add origin https://github.com/mozilla-firefox/firefox.git
+          fi
+          git -C mozilla-central remote set-url origin https://github.com/mozilla-firefox/firefox.git
           git -C mozilla-central fetch --filter=blob:none --depth=1 origin "$SOURCE_REF"
-          git -C mozilla-central checkout --detach FETCH_HEAD
+          git -C mozilla-central checkout --detach --force FETCH_HEAD
 
       - name: Inject mod/148 into current Firefox source
         env:
@@ -101,3 +112,11 @@ jobs:
           path: apk-output/*
           if-no-files-found: error
           retention-days: 14
+      - name: Clean source tree before caching
+        if: always()
+        run: |
+          if [[ -d mozilla-central/.git ]]; then
+            git -C mozilla-central reset --hard HEAD || true
+            git -C mozilla-central clean -fdx || true
+          fi
+
