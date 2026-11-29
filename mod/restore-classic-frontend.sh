@@ -91,6 +91,13 @@ for required in \
 done
 
 echo
+echo "== 148.0.2 之后 Fenix 应用层的安全相关候选变更（仅供审查）=="
+git -C "$ROOT" diff --name-status "$CLASSIC_SHA" HEAD -- mobile/android/fenix/app/src/main \
+  | grep -Ei 'gecko|permission|autofill|login|password|pbmlock|trackingprotection|customtab|download|content|cert|webcompat|addon|extension|sync|cookie|privacy|security|network|intent|app-link' \
+  || true
+echo "以上是文件路径筛选结果，不代表完整安全审计。"
+
+echo
 echo "经典 Fenix 前端源码覆盖完成"
 echo "Classic Fenix baseline: $CLASSIC_SHA"
 echo "Current GeckoView tree: $GECKOVIEW_AFTER"
