@@ -39,9 +39,13 @@ jobs:
           git -C mozilla-central sparse-checkout set mobile/android/fenix mobile/android/android-components
           git -C mozilla-central checkout --detach FETCH_HEAD
 
-      - name: Audit Android frontend
+      - name: Apply classic UI overrides
         run: |
-          chmod +x scripts/inspect-ui.sh
+          chmod +x mod/apply-classic-ui.sh scripts/inspect-ui.sh
+          mod/apply-classic-ui.sh mozilla-central
+
+      - name: Audit patched Android frontend
+        run: |
           scripts/inspect-ui.sh mozilla-central | tee classic-ui-audit.txt
 
       - name: Upload audit report
