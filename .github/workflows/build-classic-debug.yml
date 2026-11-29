@@ -97,12 +97,17 @@ jobs:
         run: |
           ./mach artifact toolchain --from-build linux64-embedded-uniffi-bindgen --verbose
           echo "== Verify embedded UniFFI bindgen =="
-          BINDGEN="$HOME/.mozbuild/embedded-uniffi-bindgen/embedded-uniffi-bindgen"
-          if [[ ! -x "$BINDGEN" ]]; then
-            echo "::error::embedded-uniffi-bindgen was downloaded but is missing at $BINDGEN"
-            find "$HOME/.mozbuild" -maxdepth 4 -type f -name 'embedded-uniffi-bindgen' -print || true
+          BINDGEN="$(find "$PWD" "$HOME/.mozbuild" -type f -name 'embedded-uniffi-bindgen' -print -quit)"
+          if [[ -z "$BINDGEN" ]]; then
+            echo "::error::Toolchain archive was downloaded, but the embedded-uniffi-bindgen executable was not found."
+            echo "== Search extracted toolchain files =="
+            find "$PWD" "$HOME/.mozbuild" -maxdepth 8 \( -iname '*uniffi*bindgen*' -o -iname '*bindgen*' \) -print || true
+            echo "== Archive contents =="
+            find "$PWD" "$HOME/.mozbuild/toolchains" -type f -name 'embedded-uniffi-bindgen.tar.zst' -print -exec tar --zstd -tf {} \; || true
             exit 1
           fi
+          chmod +x "$BINDGEN"
+          echo "Using embedded UniFFI bindgen: $BINDGEN"
           "$BINDGEN" --version
 
       - name: Build current GeckoView artifacts
