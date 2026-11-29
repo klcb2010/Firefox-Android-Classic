@@ -139,7 +139,11 @@ jobs:
               exit 1
             fi
 
-            install -D -m 0755 "$source_path" "$destination"
+            if [[ "$source_path" != "$destination" ]]; then
+              install -D -m 0755 "$source_path" "$destination"
+            else
+              chmod 0755 "$destination"
+            fi
             test -x "$destination"
             echo "Installed $tool_name to $destination"
           }
