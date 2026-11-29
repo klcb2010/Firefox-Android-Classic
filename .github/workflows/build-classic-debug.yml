@@ -47,9 +47,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: |
-            ~/.mozbuild/android-sdk
-            ~/.mozbuild/android-ndk
-            ~/.mozbuild/jdk
+            ~/.mozbuild/android-sdk-*
+            ~/.mozbuild/android-ndk-*
+            ~/.mozbuild/jdk-*
             ~/.mozbuild/package-frontend
             ~/.gradle/caches
             ~/.gradle/wrapper
