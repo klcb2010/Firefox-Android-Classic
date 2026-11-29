@@ -34,9 +34,9 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     env:
-      SOURCE_REF: \${{ inputs.source_ref || 'FIREFOX_161_0_RELEASE' }}
-      CLASSIC_REF: \${{ inputs.classic_ref || 'FIREFOX_148_0_2_RELEASE' }}
-      VERSION_NAME: \${{ inputs.version_name || '161.1' }}
+      SOURCE_REF: ${{ inputs.source_ref || 'FIREFOX_161_0_RELEASE' }}
+      CLASSIC_REF: ${{ inputs.classic_ref || 'FIREFOX_148_0_2_RELEASE' }}
+      VERSION_NAME: ${{ inputs.version_name || '161.1' }}
     timeout-minutes: 240
     steps:
       - name: Checkout mod repository
@@ -46,9 +46,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: mozilla-central
-          key: firefox-source-v2-\${{ runner.os }}-\${{ env.SOURCE_REF }}
+          key: firefox-source-v2-${{ runner.os }}-${{ env.SOURCE_REF }}
           restore-keys: |
-            firefox-source-v2-\${{ runner.os }}-
+            firefox-source-v2-${{ runner.os }}-
 
       - name: Prepare cached Mozilla source tree
         run: |
@@ -63,7 +63,7 @@ jobs:
       - name: Reuse cached Mozilla Firefox source
         id: source-cache
         env:
-          SOURCE_REF: \${{ env.SOURCE_REF }}
+          SOURCE_REF: ${{ env.SOURCE_REF }}
         run: |
           git -C mozilla-central remote set-url origin https://github.com/mozilla-firefox/firefox.git
           CACHED_REF_FILE="mozilla-central/.git/cached-source-ref"
@@ -82,15 +82,15 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: mozilla-central
-          key: firefox-source-v2-\${{ runner.os }}-\${{ env.SOURCE_REF }}
+          key: firefox-source-v2-${{ runner.os }}-${{ env.SOURCE_REF }}
 
       - name: Verify Mozilla source cache is saved
         run: |
           test -d mozilla-central/.git
           test -f mozilla-central/.git/cached-source-ref
-          test "$(cat mozilla-central/.git/cached-source-ref)" = "\${{ env.SOURCE_REF }}"
+          test "$(cat mozilla-central/.git/cached-source-ref)" = "${{ env.SOURCE_REF }}"
           git -C mozilla-central rev-parse --verify HEAD
-          echo "::notice::Mozilla source cache saved or already present for \${{ env.SOURCE_REF }}."
+          echo "::notice::Mozilla source cache saved or already present for ${{ env.SOURCE_REF }}."
 
       - name: Inject mod/148 into current Firefox source
         run: |
@@ -112,9 +112,9 @@ jobs:
             ~/.mozbuild/nimbus-fml
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: firefox-android-v2-\${{ runner.os }}-\${{ env.SOURCE_REF }}-\${{ env.CLASSIC_REF }}
+          key: firefox-android-v2-${{ runner.os }}-${{ env.SOURCE_REF }}-${{ env.CLASSIC_REF }}
           restore-keys: |
-            firefox-android-v2-\${{ runner.os }}-
+            firefox-android-v2-${{ runner.os }}-
 
       - name: Bootstrap Firefox for Android
         working-directory: mozilla-central
@@ -245,7 +245,7 @@ jobs:
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: Firefox-Android-Classic-\${{ env.VERSION_NAME }}
+          name: Firefox-Android-Classic-${{ env.VERSION_NAME }}
           path: apk-output/*
           if-no-files-found: error
           retention-days: 14
@@ -253,16 +253,16 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: Firefox-Android-Classic-\${{ env.VERSION_NAME }}
-          name: Firefox Android Classic \${{ env.VERSION_NAME }}
-          target_commitish: \${{ github.sha }}
+          tag_name: Firefox-Android-Classic-${{ env.VERSION_NAME }}
+          name: Firefox Android Classic ${{ env.VERSION_NAME }}
+          target_commitish: ${{ github.sha }}
           body: |
-            Firefox Android Classic \${{ env.VERSION_NAME }}
+            Firefox Android Classic ${{ env.VERSION_NAME }}
 
-            GeckoView source: \${{ env.SOURCE_REF }}
-            Classic UI baseline: \${{ env.CLASSIC_REF }}
+            GeckoView source: ${{ env.SOURCE_REF }}
+            Classic UI baseline: ${{ env.CLASSIC_REF }}
             ARM64 native GeckoView runtime verified before publishing.
-          files: apk-output/Firefox-Android-Classic-\${{ env.VERSION_NAME }}.apk
+          files: apk-output/Firefox-Android-Classic-${{ env.VERSION_NAME }}.apk
           draft: false
           prerelease: false
           generate_release_notes: false
