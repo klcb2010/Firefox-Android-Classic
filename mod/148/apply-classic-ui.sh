@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT="\${1:?用法：$0 <mozilla-central源码目录>}"
+ROOT="${1:?用法：$0 <mozilla-central源码目录>}"
 SETTINGS="$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/utils/Settings.kt"
 
 if [[ ! -f "$SETTINGS" ]]; then
