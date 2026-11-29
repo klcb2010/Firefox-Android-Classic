@@ -35,9 +35,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: mozilla-central
-          key: firefox-source-${{ runner.os }}-${{ inputs.source_ref }}
+          key: firefox-source-v2-${{ runner.os }}-${{ inputs.source_ref }}
           restore-keys: |
-            firefox-source-${{ runner.os }}-
+            firefox-source-v2-${{ runner.os }}-
 
       - name: Prepare cached Mozilla source tree
         run: |
@@ -49,13 +49,23 @@ jobs:
             git -C mozilla-central remote add origin https://github.com/mozilla-firefox/firefox.git
           fi
 
-      - name: Fetch or refresh Mozilla Firefox source
+      - name: Reuse cached Mozilla Firefox source
+        id: source-cache
         env:
           SOURCE_REF: ${{ inputs.source_ref }}
         run: |
           git -C mozilla-central remote set-url origin https://github.com/mozilla-firefox/firefox.git
-          git -C mozilla-central fetch --filter=blob:none --depth=1 origin "$SOURCE_REF"
-          git -C mozilla-central checkout --detach --force FETCH_HEAD
+          CACHED_REF_FILE="mozilla-central/.git/cached-source-ref"
+
+          if [[ -f "$CACHED_REF_FILE" ]] && [[ "$(cat "$CACHED_REF_FILE")" == "$SOURCE_REF" ]] && git -C mozilla-central rev-parse --verify HEAD >/dev/null 2>&1; then
+            echo "Reusing cached Firefox source: $SOURCE_REF"
+            git -C mozilla-central checkout --detach --force HEAD
+          else
+            echo "Cached source does not match $SOURCE_REF; fetching source once."
+            git -C mozilla-central fetch --filter=blob:none --depth=1 origin "$SOURCE_REF"
+            git -C mozilla-central checkout --detach --force FETCH_HEAD
+            printf '%s' "$SOURCE_REF" > "$CACHED_REF_FILE"
+          fi
 
       - name: Inject mod/148 into current Firefox source
         env:
