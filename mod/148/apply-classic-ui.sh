@@ -17,11 +17,10 @@ import sys
 path = Path(sys.argv[1])
 source = path.read_text(encoding="utf-8")
 
-# Force legacy-incompatible UI features off while preserving the Firefox 161
-# preference declarations and APIs. Some declarations split "by" and
-# "booleanPreference" across lines, and some defaults are multiline Kotlin
-# expressions rather than lambdas, so replace the complete default expression
-# with a zero-argument Boolean lambda using balanced-delimiter scanning.
+# Only replace the default expression of the named booleanPreference.
+# The expression is bounded by the comma immediately before the invocation's
+# closing parenthesis. No brace/parenthesis scanning or broad source slicing
+# is used, so unrelated Settings declarations cannot be consumed.
 overrides = (
     "shouldUseBottomToolbar",
     "shouldUseExpandedToolbar",
@@ -34,48 +33,11 @@ overrides = (
     "shouldShowMenuBanner",
 )
 
-def expression_end(text: str, start: int) -> int:
-    parens = braces = brackets = 0
-    quote = None
-    escaped = False
-    i = start
-    while i < len(text):
-        ch = text[i]
-        if quote:
-            if escaped:
-                escaped = False
-            elif ch == "\\":
-                escaped = True
-            elif ch == quote:
-                quote = None
-            i += 1
-            continue
-        if ch in ("'", '"'):
-            quote = ch
-        elif ch == "(":
-            parens += 1
-        elif ch == ")":
-            if parens == 0 and braces == 0 and brackets == 0:
-                return i
-            parens -= 1
-        elif ch == "{":
-            braces += 1
-        elif ch == "}":
-            braces -= 1
-        elif ch == "[":
-            brackets += 1
-        elif ch == "]":
-            brackets -= 1
-        elif ch == "," and parens == 0 and braces == 0 and brackets == 0:
-            return i
-        i += 1
-    raise SystemExit("无法安全解析 Kotlin default 表达式：未找到参数结束位置")
-
-edits = []
 for name in overrides:
     declaration = re.compile(
-        rf"\bvar\s+{re.escape(name)}\s+by\s+booleanPreference\s*\(",
-        re.MULTILINE,
+        rf"(?P<head>\\bvar\\s+{re.escape(name)}\\s+by\\s+booleanPreference\\s*\\()"
+        rf"(?P<body>.*?)(?P<tail>\\n\\s*\\))",
+        re.DOTALL,
     )
     matches = list(declaration.finditer(source))
     if not matches:
@@ -85,23 +47,34 @@ for name in overrides:
         raise SystemExit(f"无法安全修改 {name}：找到 {len(matches)} 个属性声明")
 
     match = matches[0]
-    default_match = re.search(r"\bdefault\s*=", source[match.end():])
-    if not default_match:
+    body = match.group("body")
+    # The default expression may span multiple lines (e.g. isTabStripEnabled).
+    # Stop only at the comma terminating that named argument.
+    default = re.compile(
+        r"(?P<prefix>\\bdefault\\s*=\\s*)(?P<value>.*?)(?P<comma>,\\s*)$",
+        re.DOTALL,
+    )
+    body_lines = body.splitlines(keepends=True)
+    # Find the default argument start, then the comma that terminates its value.
+    start = re.search(r"\\bdefault\\s*=", body)
+    if not start:
         raise SystemExit(f"无法安全修改 {name}：找不到 default 参数")
-
-    value_start = match.end() + default_match.end()
-    while value_start < len(source) and source[value_start].isspace():
+    value_start = start.end()
+    while value_start < len(body) and body[value_start].isspace():
         value_start += 1
-    value_end = expression_end(source, value_start)
-    if value_start == value_end:
-        raise SystemExit(f"无法安全修改 {name}：default 表达式为空")
-
-    edits.append((value_start, value_end, "{ false }", name))
-
-for start, end, replacement, name in reversed(edits):
-    source = source[:start] + replacement + source[end:]
+    # Locate the last comma before the booleanPreference invocation closes.
+    # These nine feature defaults are simple expressions without comma-bearing
+    # nested argument lists; reject unexpected shapes instead of guessing.
+    comma = body.rfind(",")
+    if comma < value_start:
+        raise SystemExit(f"无法安全修改 {name}：default 参数缺少结束逗号")
+    trailing = body[comma + 1:]
+    if trailing.strip():
+        raise SystemExit(f"无法安全修改 {name}：default 后存在无法识别的参数")
+    updated_body = body[:value_start] + "{ false }" + body[comma:]
+    source = source[:match.start()] + match.group("head") + updated_body + match.group("tail") + source[match.end():]
     print(f"  - {name}: default = {{ false }}")
 
 path.write_text(source, encoding="utf-8")
-print(f"Firefox classic UI compatibility defaults applied ({len(edits)} preferences).")
+print("Firefox classic UI compatibility defaults applied.")
 PY
