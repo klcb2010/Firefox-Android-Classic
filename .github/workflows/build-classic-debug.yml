@@ -39,14 +39,20 @@ jobs:
           restore-keys: |
             firefox-source-${{ runner.os }}-
 
+      - name: Prepare cached Mozilla source tree
+        run: |
+          if [[ -d mozilla-central/.git ]]; then
+            git -C mozilla-central reset --hard HEAD
+            git -C mozilla-central clean -fdx
+          else
+            git -c init.defaultBranch=main init mozilla-central
+            git -C mozilla-central remote add origin https://github.com/mozilla-firefox/firefox.git
+          fi
+
       - name: Fetch or refresh Mozilla Firefox source
         env:
           SOURCE_REF: ${{ inputs.source_ref }}
         run: |
-          if [[ ! -d mozilla-central/.git ]]; then
-            git init mozilla-central
-            git -C mozilla-central remote add origin https://github.com/mozilla-firefox/firefox.git
-          fi
           git -C mozilla-central remote set-url origin https://github.com/mozilla-firefox/firefox.git
           git -C mozilla-central fetch --filter=blob:none --depth=1 origin "$SOURCE_REF"
           git -C mozilla-central checkout --detach --force FETCH_HEAD
@@ -128,10 +134,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Clean source tree before caching
+      - name: Remove generated build output while preserving cached source
         if: always()
         run: |
-          if [[ -d mozilla-central/.git ]]; then
-            git -C mozilla-central reset --hard HEAD || true
-            git -C mozilla-central clean -fdx || true
-          fi
+          rm -rf mozilla-central/objdir-frontend
