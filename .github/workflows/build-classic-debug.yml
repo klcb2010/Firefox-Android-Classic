@@ -227,15 +227,26 @@ jobs:
 
       - name: Collect APKs
         working-directory: mozilla-central
+        shell: bash
         run: |
+          set -euo pipefail
           [[ "$VERSION_NAME" =~ ^[0-9]+([.][0-9]+)*$ ]] || { echo "::error::version_name 只能使用数字和点"; exit 1; }
           mkdir -p ../apk-output
           APK_SOURCE="$(find . -type f -path '*/fenix/app/outputs/apk/debug/*.apk' -print -quit)"
           test -n "$APK_SOURCE"
           APK_OUTPUT="../apk-output/Firefox-Android-Classic-${VERSION_NAME}.apk"
           cp "$APK_SOURCE" "$APK_OUTPUT"
-          echo "== Verify ARM64 GeckoView runtime ==" 
-          unzip -Z1 "$APK_OUTPUT" | grep -Eq '^lib/arm64-v8a/libxul\.so
+          echo "== Verify ARM64 GeckoView runtime =="
+          if ! unzip -Z1 "$APK_OUTPUT" | grep -Fxq 'lib/arm64-v8a/libxul.so'; then
+            echo "::error::APK 缺少 lib/arm64-v8a/libxul.so，禁止上传和发布。"
+            unzip -Z1 "$APK_OUTPUT" | grep -E '^lib/|libxul' || true
+            exit 1
+          fi
+          if ! unzip -Z1 "$APK_OUTPUT" | grep -Fxq 'lib/arm64-v8a/libmozglue.so'; then
+            echo "::error::APK 缺少 ARM64 libmozglue.so，禁止发布。"
+            exit 1
+          fi
+          cp classic-ui-security-delta.txt ../apk-output/
           find ../apk-output -maxdepth 1 -type f -print
 
       - name: Upload debug APK
@@ -255,52 +266,13 @@ jobs:
           body: |
             Firefox Android Classic ${{ env.VERSION_NAME }}
 
-            - GeckoView source: `${{ env.SOURCE_REF }}`
-            - Classic UI baseline: `${{ env.CLASSIC_REF }}`
-            - ARM64 native GeckoView runtime verified before publishing.
+            GeckoView source: ${{ env.SOURCE_REF }}
+            Classic UI baseline: ${{ env.CLASSIC_REF }}
+            ARM64 native GeckoView runtime verified before publishing.
           files: apk-output/Firefox-Android-Classic-${{ env.VERSION_NAME }}.apk
           draft: false
           prerelease: false
           generate_release_notes: false
-
-      - name: Remove generated build output while preserving cached source
-        if: always()
-        run: |
-          rm -rf mozilla-central/objdir-frontend
- || {
-            echo "::error::APK 缺少 lib/arm64-v8a/libxul.so，禁止上传和发布。"
-            unzip -Z1 "$APK_OUTPUT" | grep -E '^lib/|libxul' || true
-            exit 1
-          }
-          unzip -Z1 "$APK_OUTPUT" | grep -Eq '^lib/arm64-v8a/libmozglue\.so
-          find ../apk-output -maxdepth 1 -type f -print
-
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: Firefox-Android-Classic-${{ env.VERSION_NAME }}
-          path: apk-output/*
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Remove generated build output while preserving cached source
-        if: always()
-        run: |
-          rm -rf mozilla-central/objdir-frontend
- || {
-            echo "::error::APK 缺少 ARM64 libmozglue.so，禁止发布。"
-            exit 1
-          }
-          cp classic-ui-security-delta.txt ../apk-output/
-          find ../apk-output -maxdepth 1 -type f -print
-
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: Firefox-Android-Classic-${{ env.VERSION_NAME }}
-          path: apk-output/*
-          if-no-files-found: error
-          retention-days: 14
 
       - name: Remove generated build output while preserving cached source
         if: always()
