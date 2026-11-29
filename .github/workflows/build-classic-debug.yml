@@ -75,7 +75,7 @@ jobs:
 
       - name: Build Fenix debug APK
         working-directory: mozilla-central
-        run: ./mach gradle fenix:assembleDebug
+        run: ./mach gradle fenix:assembleDebug --stacktrace
 
       - name: Collect APKs
         working-directory: mozilla-central
