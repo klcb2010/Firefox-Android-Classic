@@ -6,7 +6,7 @@ on:
       source_ref:
         description: "Mozilla Firefox source branch, tag, or commit for current GeckoView"
         required: true
-        default: "main"
+        default: "FIREFOX_161_0_RELEASE"
       classic_ref:
         description: "Fenix / Android Components UI baseline"
         required: true
