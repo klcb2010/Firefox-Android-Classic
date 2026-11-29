@@ -33,7 +33,7 @@ overrides = (
     "shouldShowMenuBanner",
 )
 
-for name in overrides:
+for name, replacement in overrides.items():
     declaration = re.compile(
         rf"(?P<head>\bvar\s+{re.escape(name)}\s+by\s+booleanPreference\s*\()"
         rf"(?P<body>.*?)(?P<tail>\n\s*\))",
@@ -66,9 +66,9 @@ for name in overrides:
     trailing = body[comma + 1:]
     if trailing.strip():
         raise SystemExit(f"无法安全修改 {name}：default 后存在无法识别的参数")
-    updated_body = body[:value_start] + "{ false }" + body[comma:]
+    updated_body = body[:value_start] + replacement + body[comma:]
     source = source[:match.start()] + match.group("head") + updated_body + match.group("tail") + source[match.end():]
-    print(f"  - {name}: default = {{ false }}")
+    print(f"  - {name}: default = {replacement}")
 
 path.write_text(source, encoding="utf-8")
 print("Firefox classic UI compatibility defaults applied.")
