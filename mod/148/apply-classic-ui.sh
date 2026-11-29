@@ -17,53 +17,47 @@ import sys
 path = Path(sys.argv[1])
 source = path.read_text(encoding="utf-8")
 
-# Keep the legacy View toolbar, classic menu, and classic tab manager.
-# Only feature defaults are changed; GeckoView, security code, sync,
-# extensions, and the underlying UI implementations remain untouched.
-overrides = {
-    "shouldUseComposableToolbar": "FxNimbus.features.composableToolbar.value().enabled",
-    "toolbarRedesignEnabled": "FxNimbus.features.toolbarRedesignOption.value().showOptions",
-    "shouldShowToolbarCustomization": "FxNimbus.features.toolbarRedesignOption.value().showCustomization",
-    "enableMenuRedesign": "FxNimbus.features.menuRedesign.value().enabled",
-    "shouldShowMenuBanner": "FxNimbus.features.menuRedesign.value().menuBanner",
-    "tabManagerEnhancementsEnabled": "DefaultTabManagementFeatureHelper.enhancementsEnabled",
-    "tabManagerOpeningAnimationEnabled": "DefaultTabManagementFeatureHelper.openingAnimationEnabled",
-    "tabSearchEnabled": "DefaultTabManagementFeatureHelper.tabSearchEnabled",
-}
+# Different Firefox releases add/remove these preferences. Only change
+# properties that still exist in the current source tree.
+overrides = (
+    "shouldUseComposableToolbar",
+    "toolbarRedesignEnabled",
+    "shouldShowToolbarCustomization",
+    "enableMenuRedesign",
+    "shouldShowMenuBanner",
+    "tabManagerEnhancementsEnabled",
+    "tabManagerOpeningAnimationEnabled",
+    "tabSearchEnabled",
+)
 
-for name, expression in overrides.items():
+for name in overrides:
     pattern = re.compile(
-        rf"(?P<prefix>var {re.escape(name)} by booleanPreference\()"
+        rf"(?P<prefix>var {re.escape(name)} by\s*booleanPreference\()"
         rf"(?P<body>.*?)"
-        rf"(?P<suffix>\n    \))",
+        rf"(?P<suffix>\n\s*\))",
         re.DOTALL,
     )
     matches = list(pattern.finditer(source))
+    if not matches:
+        print(f"  - {name}: not present in this Firefox version; skipped")
+        continue
     if len(matches) != 1:
-        raise SystemExit(
-            f"无法安全修改 {name}：预期找到 1 个属性块，实际找到 {len(matches)} 个。"
-        )
+        raise SystemExit(f"无法安全修改 {name}：找到 {len(matches)} 个属性块")
 
     match = matches[0]
     body = match.group("body")
-    if re.search(r"\bdefault\s*=\s*false\b", body):
+    default_pattern = re.compile(r"(\bdefault\s*=\s*)(?:\{[^}]*\}|[^,\n]+)", re.DOTALL)
+    updated, count = default_pattern.subn(r"\g<1>false", body, count=1)
+    if count == 0:
+        raise SystemExit(f"无法安全修改 {name}：属性块中未找到 default")
+    if updated != body:
+        source = source[:match.start()] + match.group("prefix") + updated + match.group("suffix") + source[match.end():]
+        print(f"  - {name}: default=false")
+    else:
         print(f"  - {name}: already false")
-        continue
-
-    expected = f"default = {{ {expression} }}"
-    if body.count(expected) != 1:
-        raise SystemExit(
-            f"无法安全修改 {name}：未找到预期默认值表达式。"
-            "源码结构可能已变化，停止应用补丁。"
-        )
-
-    body = body.replace(expected, "default = false", 1)
-    replacement = match.group("prefix") + body + match.group("suffix")
-    source = source[:match.start()] + replacement + source[match.end():]
-    print(f"  - {name}: false")
 
 path.write_text(source, encoding="utf-8")
-print("Classic UI overrides applied.")
+print("当前 Firefox 版本的经典界面开关处理完成。")
 PY
 
 echo "经典 UI 补丁已应用：$SETTINGS"
