@@ -44,7 +44,7 @@ def expression_end(text: str, start: int) -> int:
         if quote:
             if escaped:
                 escaped = False
-            elif ch == "\\\\":
+            elif ch == "\\":
                 escaped = True
             elif ch == quote:
                 quote = None
