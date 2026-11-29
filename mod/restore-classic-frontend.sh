@@ -10,20 +10,31 @@ if [[ ! -d "$ROOT/.git" || ! -d "$ROOT/mobile/android/geckoview" || ! -d "$ROOT/
   exit 1
 fi
 
-echo "== 记录当前 GeckoView / Android Components 源码树 =="
+echo "== 记录当前构建系统 / GeckoView / Android Components =="
 GECKOVIEW_BEFORE="$(git -C "$ROOT" rev-parse HEAD:mobile/android/geckoview 2>/dev/null || true)"
 ANDROID_COMPONENTS_BEFORE="$(git -C "$ROOT" rev-parse HEAD:mobile/android/android-components 2>/dev/null || true)"
-if [[ -z "$GECKOVIEW_BEFORE" || -z "$ANDROID_COMPONENTS_BEFORE" ]]; then
-  echo "::error::无法读取当前 GeckoView / Android Components Git tree"
+FENIX_SETTINGS_BEFORE="$(git -C "$ROOT" rev-parse HEAD:mobile/android/fenix/settings.gradle 2>/dev/null || true)"
+FENIX_BUILD_BEFORE="$(git -C "$ROOT" rev-parse HEAD:mobile/android/fenix/app/build.gradle 2>/dev/null || true)"
+if [[ -z "$GECKOVIEW_BEFORE" || -z "$ANDROID_COMPONENTS_BEFORE" || -z "$FENIX_SETTINGS_BEFORE" || -z "$FENIX_BUILD_BEFORE" ]]; then
+  echo "::error::无法读取当前 Firefox 构建源码 tree"
   exit 1
 fi
 
-echo "== 获取经典 Fenix UI 基准：$CLASSIC_REF =="
+echo "== 获取经典 Fenix 前端基准：$CLASSIC_REF =="
 git -C "$ROOT" fetch --filter=blob:none --depth=1 "$UPSTREAM_URL" "$CLASSIC_REF"
 CLASSIC_SHA="$(git -C "$ROOT" rev-parse FETCH_HEAD)"
 
-echo "== 仅覆盖 148.0.2 的 Fenix 前端 =="
-git -C "$ROOT" archive "$CLASSIC_SHA" mobile/android/fenix | tar -x -C "$ROOT"
+echo "== 只覆盖旧版 Fenix 应用源码和对应 Nimbus / Glean 定义 =="
+git -C "$ROOT" archive "$CLASSIC_SHA" \
+  mobile/android/fenix/app/src \
+  mobile/android/fenix/app/nimbus.fml.yaml \
+  mobile/android/fenix/app/onboarding.fml.yaml \
+  mobile/android/fenix/app/messaging-fenix.fml.yaml \
+  mobile/android/fenix/app/messaging-evergreen-messages.fml.yaml \
+  mobile/android/fenix/app/metrics.yaml \
+  mobile/android/fenix/app/pings.yaml \
+  mobile/android/fenix/app/tags.yaml \
+  | tar -x -C "$ROOT"
 
 echo "== 关闭三项新版 UI =="
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -31,8 +42,10 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 GECKOVIEW_AFTER="$(git -C "$ROOT" rev-parse HEAD:mobile/android/geckoview 2>/dev/null || true)"
 ANDROID_COMPONENTS_AFTER="$(git -C "$ROOT" rev-parse HEAD:mobile/android/android-components 2>/dev/null || true)"
-if [[ "$GECKOVIEW_BEFORE" != "$GECKOVIEW_AFTER" || "$ANDROID_COMPONENTS_BEFORE" != "$ANDROID_COMPONENTS_AFTER" ]]; then
-  echo "::error::GeckoView 或 Android Components 源码发生变化，拒绝继续"
+FENIX_SETTINGS_AFTER="$(git -C "$ROOT" rev-parse HEAD:mobile/android/fenix/settings.gradle 2>/dev/null || true)"
+FENIX_BUILD_AFTER="$(git -C "$ROOT" rev-parse HEAD:mobile/android/fenix/app/build.gradle 2>/dev/null || true)"
+if [[ "$GECKOVIEW_BEFORE" != "$GECKOVIEW_AFTER" || "$ANDROID_COMPONENTS_BEFORE" != "$ANDROID_COMPONENTS_AFTER" || "$FENIX_SETTINGS_BEFORE" != "$FENIX_SETTINGS_AFTER" || "$FENIX_BUILD_BEFORE" != "$FENIX_BUILD_AFTER" ]]; then
+  echo "::error::GeckoView、Android Components 或当前 Gradle 构建配置发生变化，拒绝继续"
   exit 1
 fi
 
@@ -49,8 +62,8 @@ for required in \
 done
 
 echo
-echo "经典 Fenix 前端覆盖完成"
+echo "经典 Fenix 前端源码覆盖完成"
 echo "Classic Fenix baseline: $CLASSIC_SHA"
 echo "Current GeckoView tree: $GECKOVIEW_AFTER"
 echo "Current Android Components tree: $ANDROID_COMPONENTS_AFTER"
-echo "仅替换 Fenix 前端；GeckoView 与 Android Components 保持最新源码。"
+echo "Current Fenix Gradle build files preserved."
