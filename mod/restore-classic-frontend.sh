@@ -79,7 +79,11 @@ for required in \
   mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/toolbar/DefaultToolbarMenu.kt \
   mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/TabsTrayFragment.kt \
   mobile/android/android-components/components/browser/toolbar/src/main/java/mozilla/components/browser/toolbar/BrowserToolbar.kt \
-  mobile/android/android-components/components/browser/menu/src/main/java/mozilla/components/browser/menu/BrowserMenu.kt; do
+  mobile/android/android-components/components/browser/menu/src/main/java/mozilla/components/browser/menu/BrowserMenu.kt \
+  mobile/android/android-components/components/compose/cfr/build.gradle \
+  mobile/android/android-components/components/concept/menu/build.gradle \
+  mobile/android/android-components/components/browser/menu/build.gradle \
+  mobile/android/android-components/components/browser/menu2/build.gradle; do
   if [[ ! -e "$ROOT/$required" ]]; then
     echo "::error::经典 UI / 当前组件依赖文件缺失：$required"
     exit 1
