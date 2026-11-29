@@ -1,0 +1,78 @@
+name: Build Firefox Android Classic (debug)
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: "Mozilla Firefox source branch, tag, or commit for current GeckoView"
+        required: true
+        default: "main"
+      classic_ref:
+        description: "Fenix / Android Components UI baseline"
+        required: true
+        default: "FIREFOX_148_0_2_RELEASE"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firefox-classic-debug-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - name: Checkout mod repository
+        uses: actions/checkout@v4
+
+      - name: Fetch Mozilla Firefox source
+        env:
+          SOURCE_REF: ${{ inputs.source_ref }}
+        run: |
+          git init mozilla-central
+          git -C mozilla-central remote add origin https://github.com/mozilla-firefox/firefox.git
+          git -C mozilla-central fetch --filter=blob:none --depth=1 origin "$SOURCE_REF"
+          git -C mozilla-central checkout --detach FETCH_HEAD
+
+      - name: Restore classic Fenix UI and keep current GeckoView
+        env:
+          CLASSIC_REF: ${{ inputs.classic_ref }}
+        run: |
+          chmod +x mod/*.sh
+          mod/restore-classic-frontend.sh mozilla-central "$CLASSIC_REF"
+
+      - name: Bootstrap Firefox for Android
+        working-directory: mozilla-central
+        run: |
+          ./mach --no-interactive bootstrap --application-choice="GeckoView/Firefox for Android"
+          touch mozconfig
+          grep -q -- '--enable-artifact-builds' mozconfig || echo 'ac_add_options --enable-artifact-builds' >> mozconfig
+          grep -q 'MOZ_OBJDIR' mozconfig || echo 'mk_add_options MOZ_OBJDIR=./objdir-frontend' >> mozconfig
+          echo "== mozconfig =="
+          cat mozconfig
+
+      - name: Build current GeckoView artifacts
+        working-directory: mozilla-central
+        run: ./mach build
+
+      - name: Build Fenix debug APK
+        working-directory: mozilla-central
+        run: ./mach gradle fenix:assembleDebug
+
+      - name: Collect APKs
+        working-directory: mozilla-central
+        run: |
+          mkdir -p ../apk-output
+          find objdir-frontend objdir -type f -path '*/fenix/app/outputs/apk/debug/*.apk' -exec cp '{}' ../apk-output/ \; 2>/dev/null || true
+          find ../apk-output -maxdepth 1 -type f -name '*.apk' -print
+          test -n "$(find ../apk-output -maxdepth 1 -type f -name '*.apk' -print -quit)"
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Firefox-Android-Classic-debug
+          path: apk-output/*.apk
+          if-no-files-found: error
+          retention-days: 14
