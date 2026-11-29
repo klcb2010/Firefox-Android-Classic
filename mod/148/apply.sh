@@ -51,6 +51,38 @@ else:
     print(f"{path.name} 无需清理")
 PY
 
+echo "== 兼容 Firefox 161 的 Glean OHTTP 校验规则 =="
+python3 - "$ROOT/mobile/android/fenix/app/pings.yaml" <<'PY'
+from pathlib import Path
+import re
+import sys
+
+path = Path(sys.argv[1])
+lines = path.read_text(encoding="utf-8").splitlines()
+targets = {"fx-suggest", "fx-suggest-api"}
+
+for name in targets:
+    start = next((i for i, line in enumerate(lines) if re.fullmatch(re.escape(name) + r":", line)), None)
+    if start is None:
+        raise SystemExit(f"Glean ping 定义缺失：{name}")
+
+    end = next(
+        (i for i in range(start + 1, len(lines)) if lines[i] and not lines[i][0].isspace() and not lines[i].startswith("#")),
+        len(lines),
+    )
+    section = lines[start:end]
+    if any(re.fullmatch(r"  metadata:", line) for line in section):
+        if not any(re.fullmatch(r"    include_info_sections:\s*false", line) for line in section):
+            raise SystemExit(f"{name} 已有 metadata，但缺少或冲突 include_info_sections；拒绝覆盖")
+        continue
+
+    section.extend(["  metadata:", "    include_info_sections: false"])
+    lines[start:end] = section
+
+path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+print("已为 fx-suggest 和 fx-suggest-api 设置 metadata.include_info_sections: false")
+PY
+
 echo "== 补齐经典 UI 依赖模块 =="
 python3 - "$ROOT/mobile/android/fenix/app/build.gradle" <<'PY'
 from pathlib import Path
