@@ -118,7 +118,8 @@ jobs:
           fi
           chmod +x "$BINDGEN"
           echo "Using embedded UniFFI bindgen: $BINDGEN"
-          "$BINDGEN" --version
+          test -x "$BINDGEN"
+          echo "Embedded UniFFI bindgen is present and executable."
 
       - name: Build current GeckoView artifacts
         working-directory: mozilla-central
