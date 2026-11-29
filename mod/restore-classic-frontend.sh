@@ -36,6 +36,30 @@ git -C "$ROOT" archive "$CLASSIC_SHA" \
   mobile/android/fenix/app/tags.yaml \
   | tar -x -C "$ROOT"
 
+echo "== 补回经典工具栏 / 菜单所需的当前组件依赖 =="
+python3 - "$ROOT/mobile/android/fenix/app/build.gradle" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+source = path.read_text(encoding="utf-8")
+anchor = "    implementation project(':components:compose-browser-toolbar')\\n"
+if source.count(anchor) != 1:
+    raise SystemExit("当前 Fenix app/build.gradle 中找不到唯一的 compose-browser-toolbar 依赖锚点")
+
+legacy_dependencies = [
+    "    implementation project(':components:compose-cfr')\\n",
+    "    implementation project(':components:concept-menu')\\n",
+    "    implementation project(':components:browser-menu')\\n",
+    "    implementation project(':components:browser-menu2')\\n",
+]
+missing = [line for line in legacy_dependencies if line not in source]
+if missing:
+    source = source.replace(anchor, anchor + "".join(missing), 1)
+    path.write_text(source, encoding="utf-8")
+print("经典 UI 依赖已检查：" + (", ".join(line.strip() for line in legacy_dependencies) or "无"))
+PY
+
 echo "== 关闭三项新版 UI =="
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 "$SCRIPT_DIR/apply-classic-ui.sh" "$ROOT"
