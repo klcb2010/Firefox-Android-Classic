@@ -50,7 +50,7 @@ def expression_end(text: str, start: int) -> int:
                 quote = None
             i += 1
             continue
-        if ch in ("\\'", '"'):
+        if ch in ("'", '"'):
             quote = ch
         elif ch == "(":
             parens += 1
@@ -74,7 +74,7 @@ def expression_end(text: str, start: int) -> int:
 edits = []
 for name in overrides:
     declaration = re.compile(
-        rf"\\bvar\\s+{re.escape(name)}\\s+by\\s+booleanPreference\\s*\\(",
+        rf"\bvar\s+{re.escape(name)}\s+by\s+booleanPreference\s*\(",
         re.MULTILINE,
     )
     matches = list(declaration.finditer(source))
@@ -85,7 +85,7 @@ for name in overrides:
         raise SystemExit(f"无法安全修改 {name}：找到 {len(matches)} 个属性声明")
 
     match = matches[0]
-    default_match = re.search(r"\\bdefault\\s*=", source[match.end():])
+    default_match = re.search(r"\bdefault\s*=", source[match.end():])
     if not default_match:
         raise SystemExit(f"无法安全修改 {name}：找不到 default 参数")
 
