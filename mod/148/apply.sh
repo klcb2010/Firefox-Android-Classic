@@ -39,15 +39,15 @@ import sys
 
 path = Path(sys.argv[1])
 source = path.read_text(encoding="utf-8")
-anchor = "    implementation project(':components:compose-browser-toolbar')\\n"
+anchor = "    implementation project(':components:compose-browser-toolbar')\n"
 if source.count(anchor) != 1:
     raise SystemExit("当前 Fenix app/build.gradle 中找不到唯一的 compose-browser-toolbar 依赖锚点")
 
 dependencies = [
-    "    implementation project(':components:compose-cfr')\\n",
-    "    implementation project(':components:concept-menu')\\n",
-    "    implementation project(':components:browser-menu')\\n",
-    "    implementation project(':components:browser-menu2')\\n",
+    "    implementation project(':components:compose-cfr')\n",
+    "    implementation project(':components:concept-menu')\n",
+    "    implementation project(':components:browser-menu')\n",
+    "    implementation project(':components:browser-menu2')\n",
 ]
 missing = [item for item in dependencies if item not in source]
 if missing:
