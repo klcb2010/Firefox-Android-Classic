@@ -24,8 +24,12 @@ echo "== 保留 Firefox 当前版本的完整 Fenix 应用源码 =="
 # 与 161 的 Android Components API 不兼容。经典界面通过当前版本仍保留的
 # 功能开关关闭新版入口，避免回退安全修复和破坏新版构建接口。
 git -C "$ROOT" checkout --detach --force HEAD
-test -f "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/utils/Settings.kt"
-test -f "$ROOT/mobile/android/fenix/app/src/debug/java/org/mozilla/fenix/DebugFenixApplication.kt"
+if [[ ! -f "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/utils/Settings.kt" ]]; then
+  echo "::error::当前 Firefox 源码缺少 Fenix Settings.kt"
+  exit 1
+fi
+# DebugFenixApplication.kt is not present in every Firefox release; do not
+# require this optional debug-only source file during the compatibility check.
 
 echo "== 应用当前版本可用的经典界面默认设置 =="
 "$MOD_DIR/apply-classic-ui.sh" "$ROOT"
