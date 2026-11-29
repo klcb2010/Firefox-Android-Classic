@@ -11,14 +11,8 @@ if [[ ! -d "$ROOT/.git" || ! -d "$ROOT/mobile/android/geckoview" || ! -d "$ROOT/
 fi
 
 echo "== 记录当前构建系统 / GeckoView / Android Components =="
-GECKOVIEW_BEFORE="$(git -C "$ROOT" rev-parse HEAD:mobile/android/geckoview 2>/dev/null || true)"
-ANDROID_COMPONENTS_BEFORE="$(git -C "$ROOT" rev-parse HEAD:mobile/android/android-components 2>/dev/null || true)"
-FENIX_SETTINGS_BEFORE="$(git -C "$ROOT" rev-parse HEAD:mobile/android/fenix/settings.gradle 2>/dev/null || true)"
-FENIX_BUILD_BEFORE="$(git -C "$ROOT" rev-parse HEAD:mobile/android/fenix/app/build.gradle 2>/dev/null || true)"
-if [[ -z "$GECKOVIEW_BEFORE" || -z "$ANDROID_COMPONENTS_BEFORE" || -z "$FENIX_SETTINGS_BEFORE" || -z "$FENIX_BUILD_BEFORE" ]]; then
-  echo "::error::无法读取当前 Firefox 构建源码 tree"
-  exit 1
-fi
+FENIX_SETTINGS_BEFORE="$(sha256sum "$ROOT/mobile/android/fenix/settings.gradle" | cut -d' ' -f1)"
+FENIX_ROOT_BUILD_BEFORE="$(sha256sum "$ROOT/mobile/android/fenix/build.gradle" | cut -d' ' -f1)"
 
 echo "== 获取经典 Fenix 前端基准：$CLASSIC_REF =="
 git -C "$ROOT" fetch --filter=blob:none --depth=1 "$UPSTREAM_URL" "$CLASSIC_REF"
@@ -65,12 +59,14 @@ echo "== 关闭三项新版 UI =="
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 "$SCRIPT_DIR/apply-classic-ui.sh" "$ROOT"
 
-GECKOVIEW_AFTER="$(git -C "$ROOT" rev-parse HEAD:mobile/android/geckoview 2>/dev/null || true)"
-ANDROID_COMPONENTS_AFTER="$(git -C "$ROOT" rev-parse HEAD:mobile/android/android-components 2>/dev/null || true)"
-FENIX_SETTINGS_AFTER="$(git -C "$ROOT" rev-parse HEAD:mobile/android/fenix/settings.gradle 2>/dev/null || true)"
-FENIX_BUILD_AFTER="$(git -C "$ROOT" rev-parse HEAD:mobile/android/fenix/app/build.gradle 2>/dev/null || true)"
-if [[ "$GECKOVIEW_BEFORE" != "$GECKOVIEW_AFTER" || "$ANDROID_COMPONENTS_BEFORE" != "$ANDROID_COMPONENTS_AFTER" || "$FENIX_SETTINGS_BEFORE" != "$FENIX_SETTINGS_AFTER" || "$FENIX_BUILD_BEFORE" != "$FENIX_BUILD_AFTER" ]]; then
-  echo "::error::GeckoView、Android Components 或当前 Gradle 构建配置发生变化，拒绝继续"
+FENIX_SETTINGS_AFTER="$(sha256sum "$ROOT/mobile/android/fenix/settings.gradle" | cut -d' ' -f1)"
+FENIX_ROOT_BUILD_AFTER="$(sha256sum "$ROOT/mobile/android/fenix/build.gradle" | cut -d' ' -f1)"
+if [[ "$FENIX_SETTINGS_BEFORE" != "$FENIX_SETTINGS_AFTER" || "$FENIX_ROOT_BUILD_BEFORE" != "$FENIX_ROOT_BUILD_AFTER" ]]; then
+  echo "::error::当前 Fenix Gradle settings / root build 文件发生变化，拒绝继续"
+  exit 1
+fi
+if [[ -n "$(git -C "$ROOT" status --porcelain -- mobile/android/geckoview mobile/android/android-components)" ]]; then
+  echo "::error::GeckoView 或 Android Components 工作树发生变化，拒绝继续"
   exit 1
 fi
 
