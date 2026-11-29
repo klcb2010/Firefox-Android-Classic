@@ -43,6 +43,20 @@ jobs:
           chmod +x mod/*.sh
           mod/restore-classic-frontend.sh mozilla-central "$CLASSIC_REF"
 
+      - name: Cache Android build dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.mozbuild/android-sdk
+            ~/.mozbuild/android-ndk
+            ~/.mozbuild/jdk
+            ~/.mozbuild/package-frontend
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: firefox-android-${{ runner.os }}-${{ inputs.source_ref }}-${{ inputs.classic_ref }}
+          restore-keys: |
+            firefox-android-${{ runner.os }}-
+
       - name: Bootstrap Firefox for Android
         working-directory: mozilla-central
         run: |
