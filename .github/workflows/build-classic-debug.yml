@@ -190,12 +190,13 @@ jobs:
             if ./mach build; then
               echo "::endgroup::"
               exit 0
-            fi
-            status=$?
-            echo "::endgroup::"
-            if [[ "$attempt" -lt 3 ]]; then
-              echo "::warning::GeckoView build attempt $attempt failed (exit $status); retrying after 20 seconds."
-              sleep 20
+            else
+              status=$?
+              echo "::endgroup::"
+              if [[ "$attempt" -lt 3 ]]; then
+                echo "::warning::GeckoView build attempt $attempt failed (exit $status); retrying after 20 seconds."
+                sleep 20
+              fi
             fi
           done
           echo "::error::GeckoView build failed after 3 attempts."
@@ -211,12 +212,13 @@ jobs:
             if ./mach gradle fenix:assembleDebug --stacktrace; then
               echo "::endgroup::"
               exit 0
-            fi
-            status=$?
-            echo "::endgroup::"
-            if [[ "$attempt" -lt 3 ]]; then
-              echo "::warning::Fenix build attempt $attempt failed (exit $status); retrying after 20 seconds."
-              sleep 20
+            else
+              status=$?
+              echo "::endgroup::"
+              if [[ "$attempt" -lt 3 ]]; then
+                echo "::warning::Fenix build attempt $attempt failed (exit $status); retrying after 20 seconds."
+                sleep 20
+              fi
             fi
           done
           echo "::error::Fenix APK build failed after 3 attempts."
