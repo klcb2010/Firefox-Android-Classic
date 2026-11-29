@@ -21,17 +21,18 @@ source = path.read_text(encoding="utf-8")
 # The expression is bounded by the comma immediately before the invocation's
 # closing parenthesis. No brace/parenthesis scanning or broad source slicing
 # is used, so unrelated Settings declarations cannot be consumed.
-overrides = (
-    "shouldUseBottomToolbar",
-    "shouldUseExpandedToolbar",
-    "isTabStripEnabled",
-    "shouldUseBottomTabStrip",
-    "tabGroupsStripEnabled",
-    "tabGroupsEnabled",
-    "showTabGroupsInMenu",
-    "tabManagerOpeningAnimationEnabled",
-    "shouldShowMenuBanner",
-)
+overrides = {
+    "shouldUseBottomToolbar": "{ false }",
+    "shouldUseExpandedToolbar": "{ false }",
+    # This preference uses a direct Boolean expression, not a lambda.
+    "isTabStripEnabled": "false",
+    "shouldUseBottomTabStrip": "false",
+    "tabGroupsStripEnabled": "{ false }",
+    "tabGroupsEnabled": "{ false }",
+    "showTabGroupsInMenu": "{ false }",
+    "tabManagerOpeningAnimationEnabled": "{ false }",
+    "shouldShowMenuBanner": "false",
+}
 
 for name, replacement in overrides.items():
     declaration = re.compile(
