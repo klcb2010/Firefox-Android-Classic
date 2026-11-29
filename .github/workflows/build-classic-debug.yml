@@ -21,7 +21,7 @@ on:
       version_name:
         description: "Output APK / artifact version suffix"
         required: true
-        default: "161"
+        default: "161.1"
 
 permissions:
   contents: write
@@ -34,9 +34,9 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     env:
-      SOURCE_REF: ${{ inputs.source_ref || 'FIREFOX_161_0_RELEASE' }}
-      CLASSIC_REF: ${{ inputs.classic_ref || 'FIREFOX_148_0_2_RELEASE' }}
-      VERSION_NAME: ${{ inputs.version_name || '161' }}
+      SOURCE_REF: \${{ inputs.source_ref || 'FIREFOX_161_0_RELEASE' }}
+      CLASSIC_REF: \${{ inputs.classic_ref || 'FIREFOX_148_0_2_RELEASE' }}
+      VERSION_NAME: \${{ inputs.version_name || '161.1' }}
     timeout-minutes: 240
     steps:
       - name: Checkout mod repository
@@ -46,9 +46,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: mozilla-central
-          key: firefox-source-v2-${{ runner.os }}-${{ env.SOURCE_REF }}
+          key: firefox-source-v2-\${{ runner.os }}-\${{ env.SOURCE_REF }}
           restore-keys: |
-            firefox-source-v2-${{ runner.os }}-
+            firefox-source-v2-\${{ runner.os }}-
 
       - name: Prepare cached Mozilla source tree
         run: |
@@ -63,7 +63,7 @@ jobs:
       - name: Reuse cached Mozilla Firefox source
         id: source-cache
         env:
-          SOURCE_REF: ${{ env.SOURCE_REF }}
+          SOURCE_REF: \${{ env.SOURCE_REF }}
         run: |
           git -C mozilla-central remote set-url origin https://github.com/mozilla-firefox/firefox.git
           CACHED_REF_FILE="mozilla-central/.git/cached-source-ref"
@@ -82,15 +82,15 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: mozilla-central
-          key: firefox-source-v2-${{ runner.os }}-${{ env.SOURCE_REF }}
+          key: firefox-source-v2-\${{ runner.os }}-\${{ env.SOURCE_REF }}
 
       - name: Verify Mozilla source cache is saved
         run: |
           test -d mozilla-central/.git
           test -f mozilla-central/.git/cached-source-ref
-          test "$(cat mozilla-central/.git/cached-source-ref)" = "${{ env.SOURCE_REF }}"
+          test "$(cat mozilla-central/.git/cached-source-ref)" = "\${{ env.SOURCE_REF }}"
           git -C mozilla-central rev-parse --verify HEAD
-          echo "::notice::Mozilla source cache saved or already present for ${{ env.SOURCE_REF }}."
+          echo "::notice::Mozilla source cache saved or already present for \${{ env.SOURCE_REF }}."
 
       - name: Inject mod/148 into current Firefox source
         run: |
@@ -112,17 +112,15 @@ jobs:
             ~/.mozbuild/nimbus-fml
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: firefox-android-v2-${{ runner.os }}-${{ env.SOURCE_REF }}-${{ env.CLASSIC_REF }}
+          key: firefox-android-v2-\${{ runner.os }}-\${{ env.SOURCE_REF }}-\${{ env.CLASSIC_REF }}
           restore-keys: |
-            firefox-android-v2-${{ runner.os }}-
+            firefox-android-v2-\${{ runner.os }}-
 
       - name: Bootstrap Firefox for Android
         working-directory: mozilla-central
         shell: bash
         run: |
           set -euo pipefail
-          # The Android NDK cache may contain an older/partial extraction.
-          # mach bootstrap unzips interactively and fails on overwrite prompts in CI.
           rm -rf "$HOME/.mozbuild/android-ndk-r30"
           ./mach --no-interactive bootstrap --application-choice="GeckoView/Firefox for Android"
           touch mozconfig
@@ -137,23 +135,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
           install_mozbuild_tool() {
             local tool_name="$1"
             local toolchain_name="$2"
             local source_path
             local destination="$HOME/.mozbuild/$tool_name/$tool_name"
-
             echo "== Fetch $tool_name toolchain =="
             ./mach artifact toolchain --from-build "$toolchain_name" --verbose
-
             source_path="$(find "$PWD" "$HOME/.mozbuild" -type f -name "$tool_name" -print -quit)"
             if [[ -z "$source_path" ]]; then
               echo "::error::Unable to find executable $tool_name after fetching $toolchain_name."
               find "$PWD" "$HOME/.mozbuild" -maxdepth 8 -iname "*$tool_name*" -print || true
               exit 1
             fi
-
             if [[ "$source_path" != "$destination" ]]; then
               install -D -m 0755 "$source_path" "$destination"
             else
@@ -162,30 +156,19 @@ jobs:
             test -x "$destination"
             echo "Installed $tool_name to $destination"
           }
-
-          # moz.configure check_prog() searches the Mozilla state directory
-          # (~/.mozbuild), not arbitrary directories inside the source checkout.
           install_mozbuild_tool embedded-uniffi-bindgen linux64-embedded-uniffi-bindgen
           install_mozbuild_tool nimbus-fml linux64-nimbus-fml
-
-          echo "== Verify Mozilla host toolchains =="
           test -x "$HOME/.mozbuild/embedded-uniffi-bindgen/embedded-uniffi-bindgen"
           test -x "$HOME/.mozbuild/nimbus-fml/nimbus-fml"
-          echo "Both Android host toolchains are installed in ~/.mozbuild."
-          
+
       - name: Check Gradle Kotlin DSL plugin repository
         working-directory: mozilla-central
         shell: bash
         run: |
           set -euo pipefail
           plugin_pom="https://plugins.gradle.org/m2/org/gradle/kotlin/kotlin-dsl/org.gradle.kotlin.kotlin-dsl.gradle.plugin/6.7.6/org.gradle.kotlin.kotlin-dsl.gradle.plugin-6.7.6.pom"
-          echo "Checking Gradle Plugin Portal before building..."
-          curl --fail --location --silent --show-error \
-            --retry 4 --retry-all-errors --retry-delay 3 \
-            --connect-timeout 20 --max-time 60 \
-            "$plugin_pom" -o /tmp/kotlin-dsl-plugin.pom
+          curl --fail --location --silent --show-error --retry 4 --retry-all-errors --retry-delay 3 --connect-timeout 20 --max-time 60 "$plugin_pom" -o /tmp/kotlin-dsl-plugin.pom
           grep -q '<project' /tmp/kotlin-dsl-plugin.pom
-          echo "Gradle Kotlin DSL 6.7.6 plugin marker is reachable."
 
       - name: Build current GeckoView artifacts
         working-directory: mozilla-central
@@ -238,7 +221,6 @@ jobs:
           set -euo pipefail
           [[ "$VERSION_NAME" =~ ^[0-9]+([.][0-9]+)*$ ]] || { echo "::error::version_name 只能使用数字和点"; exit 1; }
           mkdir -p ../apk-output
-          APK_DIRS="$(find . -type d -path '*/fenix/app/outputs/apk/debug' -print)"
           echo "== Generated Fenix debug APKs =="
           find . -type f -path '*/fenix/app/outputs/apk/debug/*.apk' -print
           APK_SOURCE="$(find . -type f -path '*/fenix/app/outputs/apk/debug/*arm64-v8a*.apk' -print -quit)"
@@ -246,10 +228,8 @@ jobs:
             echo "::error::没有生成 arm64-v8a ABI split APK。"
             exit 1
           fi
-          APK_OUTPUT="../apk-output/Firefox-Android-Classic-${VERSION_NAME}.apk"
+          APK_OUTPUT="../apk-output/Firefox-Android-Classic-\${VERSION_NAME}.apk"
           cp "$APK_SOURCE" "$APK_OUTPUT"
-          echo "Selected ARM64 APK: $APK_SOURCE"
-          echo "== Verify ARM64 GeckoView runtime =="
           if ! unzip -Z1 "$APK_OUTPUT" | grep -Fxq 'lib/arm64-v8a/libxul.so'; then
             echo "::error::ARM64 APK 缺少 lib/arm64-v8a/libxul.so，禁止上传和发布。"
             unzip -Z1 "$APK_OUTPUT" | grep -E '^lib/|libxul' || true
@@ -265,7 +245,7 @@ jobs:
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: Firefox-Android-Classic-${{ env.VERSION_NAME }}
+          name: Firefox-Android-Classic-\${{ env.VERSION_NAME }}
           path: apk-output/*
           if-no-files-found: error
           retention-days: 14
@@ -273,16 +253,16 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: Firefox-Android-Classic-${{ env.VERSION_NAME }}
-          name: Firefox Android Classic ${{ env.VERSION_NAME }}
-          target_commitish: ${{ github.sha }}
+          tag_name: Firefox-Android-Classic-\${{ env.VERSION_NAME }}
+          name: Firefox Android Classic \${{ env.VERSION_NAME }}
+          target_commitish: \${{ github.sha }}
           body: |
-            Firefox Android Classic ${{ env.VERSION_NAME }}
+            Firefox Android Classic \${{ env.VERSION_NAME }}
 
-            GeckoView source: ${{ env.SOURCE_REF }}
-            Classic UI baseline: ${{ env.CLASSIC_REF }}
+            GeckoView source: \${{ env.SOURCE_REF }}
+            Classic UI baseline: \${{ env.CLASSIC_REF }}
             ARM64 native GeckoView runtime verified before publishing.
-          files: apk-output/Firefox-Android-Classic-${{ env.VERSION_NAME }}.apk
+          files: apk-output/Firefox-Android-Classic-\${{ env.VERSION_NAME }}.apk
           draft: false
           prerelease: false
           generate_release_notes: false
