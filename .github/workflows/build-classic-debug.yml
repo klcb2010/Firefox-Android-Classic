@@ -69,6 +69,7 @@ jobs:
             ~/.mozbuild/jdk-*
             ~/.mozbuild/package-frontend
             ~/.mozbuild/toolchains
+            ~/.mozbuild/embedded-uniffi-bindgen
             ~/.gradle/caches
             ~/.gradle/wrapper
           key: firefox-android-v2-${{ runner.os }}-${{ inputs.source_ref }}-${{ inputs.classic_ref }}
@@ -90,7 +91,13 @@ jobs:
         run: |
           ./mach artifact toolchain --from-build linux64-embedded-uniffi-bindgen --verbose
           echo "== Verify embedded UniFFI bindgen =="
-          find objdir-frontend/dist -type f -name 'embedded-uniffi-bindgen' -print -quit | grep -q .
+          BINDGEN="$HOME/.mozbuild/embedded-uniffi-bindgen/embedded-uniffi-bindgen"
+          if [[ ! -x "$BINDGEN" ]]; then
+            echo "::error::embedded-uniffi-bindgen was downloaded but is missing at $BINDGEN"
+            find "$HOME/.mozbuild" -maxdepth 4 -type f -name 'embedded-uniffi-bindgen' -print || true
+            exit 1
+          fi
+          "$BINDGEN" --version
 
       - name: Build current GeckoView artifacts
         working-directory: mozilla-central
