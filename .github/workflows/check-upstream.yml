@@ -33,7 +33,7 @@ jobs:
             exit 1
           fi
 
-          NEWEST="$(printf '%s\\n%s\\n' "$CURRENT_SOURCE_REF" "$LATEST_TAG" | sort -V | tail -n 1)"
+          NEWEST="$(printf '%s\n%s\n' "$CURRENT_SOURCE_REF" "$LATEST_TAG" | sort -V | tail -n 1)"
           echo "latest_tag=$LATEST_TAG" >> "$GITHUB_OUTPUT"
 
           if [[ "$NEWEST" != "$LATEST_TAG" || "$LATEST_TAG" == "$CURRENT_SOURCE_REF" ]]; then
@@ -42,7 +42,7 @@ jobs:
             exit 0
           fi
 
-          VERSION_NAME="$(sed -E 's/^FIREFOX_([0-9]+)_.*/\\1/' <<< "$LATEST_TAG")"
+          VERSION_NAME="$(sed -E 's/^FIREFOX_([0-9]+)_.*/\1/' <<< "$LATEST_TAG")"
           echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
           echo "has_update=true" >> "$GITHUB_OUTPUT"
           echo "发现新版本：$LATEST_TAG"
@@ -71,7 +71,7 @@ jobs:
             -f "inputs[version_name]=$VERSION_NAME"
 
           mkdir -p .upstream-state
-          printf '%s\\n' "$SOURCE_REF" > .upstream-state/last-dispatched
+          printf '%s\n' "$SOURCE_REF" > .upstream-state/last-dispatched
           echo "已触发 Firefox-Android-Classic-$VERSION_NAME 构建"
 
       - name: Remember dispatched release
