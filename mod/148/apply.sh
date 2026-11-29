@@ -32,6 +32,25 @@ git -C "$ROOT" archive "$CLASSIC_SHA" \
   mobile/android/fenix/app/tags.yaml \
   | tar -x -C "$ROOT"
 
+echo "== 清理经典 UI 基准 XML 中的尾随空格 =="
+python3 - "$ROOT/mobile/android/fenix/app/src/main/res/layout/preference_widget_radiobutton_with_info.xml" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+if not path.is_file():
+    raise SystemExit(f"经典 UI 资源文件缺失：{path}")
+text = path.read_text(encoding="utf-8")
+cleaned = "\n".join(line.rstrip(" \t") for line in text.splitlines())
+if text.endswith("\n"):
+    cleaned += "\n"
+if cleaned != text:
+    path.write_text(cleaned, encoding="utf-8")
+    print(f"已清理 {path.name} 的尾随空格")
+else:
+    print(f"{path.name} 无需清理")
+PY
+
 echo "== 补齐经典 UI 依赖模块 =="
 python3 - "$ROOT/mobile/android/fenix/app/build.gradle" <<'PY'
 from pathlib import Path
