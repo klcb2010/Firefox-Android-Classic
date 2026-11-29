@@ -35,8 +35,8 @@ overrides = (
 
 for name in overrides:
     declaration = re.compile(
-        rf"(?P<head>\\bvar\\s+{re.escape(name)}\\s+by\\s+booleanPreference\\s*\\()"
-        rf"(?P<body>.*?)(?P<tail>\\n\\s*\\))",
+        rf"(?P<head>\bvar\s+{re.escape(name)}\s+by\s+booleanPreference\s*\()"
+        rf"(?P<body>.*?)(?P<tail>\n\s*\))",
         re.DOTALL,
     )
     matches = list(declaration.finditer(source))
@@ -50,13 +50,8 @@ for name in overrides:
     body = match.group("body")
     # The default expression may span multiple lines (e.g. isTabStripEnabled).
     # Stop only at the comma terminating that named argument.
-    default = re.compile(
-        r"(?P<prefix>\\bdefault\\s*=\\s*)(?P<value>.*?)(?P<comma>,\\s*)$",
-        re.DOTALL,
-    )
-    body_lines = body.splitlines(keepends=True)
     # Find the default argument start, then the comma that terminates its value.
-    start = re.search(r"\\bdefault\\s*=", body)
+    start = re.search(r"\bdefault\s*=", body)
     if not start:
         raise SystemExit(f"无法安全修改 {name}：找不到 default 参数")
     value_start = start.end()
