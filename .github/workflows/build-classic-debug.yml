@@ -171,7 +171,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          plugin_pom="https://plugins.gradle.org/m2/org/gradle/kotlin/org.gradle.kotlin.kotlin-dsl.gradle.plugin/6.7.6/org.gradle.kotlin.kotlin-dsl.gradle.plugin-6.7.6.pom"
+          plugin_pom="https://plugins.gradle.org/m2/org/gradle/kotlin/kotlin-dsl/org.gradle.kotlin.kotlin-dsl.gradle.plugin/6.7.6/org.gradle.kotlin.kotlin-dsl.gradle.plugin-6.7.6.pom"
           echo "Checking Gradle Plugin Portal before building..."
           curl --fail --location --silent --show-error \
             --retry 4 --retry-all-errors --retry-delay 3 \
