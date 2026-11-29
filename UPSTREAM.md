@@ -1,22 +1,31 @@
-# Upstream source and UI baseline
+# Firefox-Android-Classic
 
-- Canonical source: https://github.com/mozilla-firefox/firefox
-- Mozilla Central mirror: https://hg.mozilla.org/mozilla-central/
-- Current GeckoView source: Firefox for Android 161.0 stable (default: `FIREFOX_161_0_RELEASE`)
-- Current Android Components source: same Firefox 161.0 stable source tree
-- Current Fenix Gradle build configuration: same Firefox 161.0 stable source tree
-- Classic Fenix app-source baseline: Firefox for Android 148.0.2
-- Classic baseline ref: `FIREFOX_148_0_2_RELEASE`
+- Mozilla source: https://github.com/mozilla-firefox/firefox
+- Current engine / Android Components: selected Firefox stable source ref
+- Current Fenix Gradle build system: same current source ref
+- Classic UI mod: `mod/148/`
+- Classic UI baseline: Firefox for Android 148.0.2 (`FIREFOX_148_0_2_RELEASE`)
 
-The project repository stores only project-owned scripts, focused source overlays, and workflow files. It does not vendor the Mozilla source tree.
+## Versioned mod layout
 
-## Workflows
+All Firefox 148 classic-interface customizations live under `mod/148/`:
 
-- **Classic UI source audit** checks the classic UI feature switches against the requested Mozilla source ref and uploads an audit report.
-- **Build Firefox Android Classic (debug)** fetches the current stable Mozilla source (161.0 by default), overlays the 148.0.2 Fenix app source and its matching Nimbus / Glean definitions, keeps current GeckoView and Android Components unchanged, preserves the current Gradle build scripts and ensures the legacy UI module dependencies are present, applies classic UI defaults, and builds a debug APK artifact.
+- `apply.sh`: injects the 148 Fenix app layer into the checked-out current Firefox source.
+- `apply-classic-ui.sh`: disables the redesigned toolbar, menu, and tab-management feature paths.
+- `README.md`: documents the mod and how to apply it.
 
-## Implementation rule
+The Mozilla source tree is fetched during the build and is not copied into this repository. This keeps the mod separate from the upstream source, so a future Firefox update only requires checking out the new upstream ref and injecting `mod/148` again.
 
-Keep current GeckoView and Android Components intact. Restore the 148.0.2 Fenix interface by using its matching app source and disabling the three redesigned UI paths (Tab Management enhancements, Composable Toolbar, and Menu Redesign). Keep the current Gradle build setup so the older frontend can be tested against the current shared components and GeckoView.
+## Build naming
 
-This deliberately rolls back the Fenix app-source layer to the 148.0.2 baseline. It does **not** roll back GeckoView or Android Components. The compatibility build must pass before this source combination is considered usable; any Fenix app-layer security fixes introduced after 148.0.2 will need to be reviewed and selectively carried forward.
+The manual build workflow defaults to Firefox 161.0 and outputs:
+
+`Firefox-Android-Classic-161.apk`
+
+The workflow's `version_name` input controls the APK and artifact suffix for later versions (for example, 162).
+
+## Compatibility and security
+
+The mod replaces the Fenix app-source layer with the 148.0.2 baseline while preserving current GeckoView, Android Components, and the current Gradle build configuration. It also checks that engine/component files remain untouched.
+
+This is a deliberate UI rollback, not a full upstream app-layer merge. The build artifact includes a heuristic security-related path delta report for review; that report is not a complete security audit. A successful compile is required before treating a new upstream version as compatible.
