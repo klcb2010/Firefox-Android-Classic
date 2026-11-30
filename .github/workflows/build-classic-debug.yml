@@ -1,4 +1,4 @@
-name: Build Firefox Android Classic (debug)
+name: Build Firefox Android Classic (release)
 
 on:
   # Editing the build pipeline also validates it immediately.
@@ -199,7 +199,7 @@ jobs:
           set -uo pipefail
           for attempt in 1 2 3; do
             echo "::group::Fenix APK build attempt $attempt/3"
-            if ./mach gradle fenix:assembleDebug --stacktrace; then
+            if ./mach gradle fenix:assembleRelease --stacktrace; then
               echo "::endgroup::"
               exit 0
             else
@@ -221,9 +221,9 @@ jobs:
           set -euo pipefail
           [[ "$VERSION_NAME" =~ ^[0-9]+([.][0-9]+)*$ ]] || { echo "::error::version_name 只能使用数字和点"; exit 1; }
           mkdir -p ../apk-output
-          echo "== Generated Fenix debug APKs =="
-          find . -type f -path '*/fenix/app/outputs/apk/debug/*.apk' -print
-          APK_SOURCE="$(find . -type f -path '*/fenix/app/outputs/apk/debug/*arm64-v8a*.apk' -print -quit)"
+          echo "== Generated Fenix release APKs =="
+          find . -type f -path '*/fenix/app/outputs/apk/release/*.apk' -print
+          APK_SOURCE="$(find . -type f -path '*/fenix/app/outputs/apk/release/*arm64-v8a*.apk' -print -quit)"
           if [[ -z "$APK_SOURCE" ]]; then
             echo "::error::没有生成 arm64-v8a ABI split APK。"
             exit 1

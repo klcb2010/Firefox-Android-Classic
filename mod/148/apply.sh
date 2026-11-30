@@ -35,6 +35,25 @@ echo "== 应用当前版本可用的经典界面默认设置 =="
 "$MOD_DIR/apply-classic-ui.sh" "$ROOT" "$CLASSIC_SHA"
 "$MOD_DIR/apply-miui-strictmode.sh" "$ROOT"
 
+echo "== 切换正式版包名 tx.mozilla.firefox =="
+# Firefox 161 的 applicationId 基名为 org.mozilla，release 变体追加 ".firefox"。
+# 改成 tx.mozilla 后：release => tx.mozilla.firefox，与官方 org.mozilla.firefox 可共存。
+# release 变体在本地构建时由 releaseTemplate 自动使用 debug keystore 签名，产物可直接安装。
+python3 - "$ROOT/mobile/android/fenix/app/build.gradle" <<'PYID'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+source = path.read_text(encoding="utf-8")
+old = '        applicationId "org.mozilla"\n'
+new = '        applicationId "tx.mozilla"\n'
+if source.count(old) != 1:
+    raise SystemExit("无法修改 applicationId：锚点不唯一")
+source = source.replace(old, new, 1)
+path.write_text(source, encoding="utf-8")
+print("  - applicationId base: org.mozilla -> tx.mozilla (release => tx.mozilla.firefox)")
+PYID
+
 FENIX_SETTINGS_AFTER="$(sha256sum "$ROOT/mobile/android/fenix/settings.gradle" | cut -d' ' -f1)"
 FENIX_ROOT_BUILD_AFTER="$(sha256sum "$ROOT/mobile/android/fenix/build.gradle" | cut -d' ' -f1)"
 if [[ "$FENIX_SETTINGS_BEFORE" != "$FENIX_SETTINGS_AFTER" || "$FENIX_ROOT_BUILD_BEFORE" != "$FENIX_ROOT_BUILD_AFTER" ]]; then
