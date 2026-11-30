@@ -513,9 +513,13 @@ import sys
 
 path = Path(sys.argv[1])
 source = path.read_text(encoding="utf-8")
-old = """            key = appContext.getPreferenceKey(R.string.pref_key_toolbar_expanded),
+old = """    var shouldUseExpandedToolbar by
+        booleanPreference(
+            key = appContext.getPreferenceKey(R.string.pref_key_toolbar_expanded),
             default = { FxNimbus.features.defaultExpandedToolbar.value().enabled },"""
-new = """            key = appContext.getPreferenceKey(R.string.pref_key_toolbar_expanded),
+new = """    var shouldUseExpandedToolbar by
+        booleanPreference(
+            key = appContext.getPreferenceKey(R.string.pref_key_toolbar_expanded),
             default = { true },"""
 if source.count(old) != 1:
     raise SystemExit("经典工具栏适配失败：shouldUseExpandedToolbar 锚点不唯一")
