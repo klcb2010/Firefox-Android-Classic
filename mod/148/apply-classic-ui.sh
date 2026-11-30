@@ -386,3 +386,52 @@ for unused_import in (
 path.write_text(source, encoding="utf-8")
 print("Classic homepage header preview removed for Firefox 161 theme APIs.")
 PY
+
+# ---------------------------------------------------------------------------
+# 经典 UI 第一步：把菜单的 2x2 宫格改回 148 旧版的纵向列表。
+#
+# 148 关闭 Unified Search / Trust Panel 后走 legacy View 工具栏，菜单是
+# DefaultToolbarMenu 的纵向条目列表。161 只剩 Compose 菜单，其
+# LibraryMenuGroup（历史/书签/下载/密码）用 Row + weight 排成宫格，这里改回
+# Column 纵向排列，每个条目占满一行，与 148 旧版观感一致。
+# ---------------------------------------------------------------------------
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MainMenu.kt" <<'PYMENULIST'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+source = path.read_text(encoding="utf-8")
+
+old_row = """    Row(
+        Modifier.fillMaxWidth().height(IntrinsicSize.Min).semantics {
+            this.collectionInfo =
+                CollectionInfo(
+                    rowCount = 1,
+                    columnCount = if (showPasswords) 4 else 3,
+                )
+        },
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {"""
+new_column = """    Column(
+        Modifier.fillMaxWidth().semantics {
+            this.collectionInfo =
+                CollectionInfo(
+                    rowCount = if (showPasswords) 4 else 3,
+                    columnCount = 1,
+                )
+        },
+    ) {"""
+if source.count(old_row) != 1:
+    raise SystemExit("经典菜单适配失败：LibraryMenuGroup 的 Row 布局不唯一")
+source = source.replace(old_row, new_column, 1)
+
+# 列式布局下每个条目占满整行，不再按权重平分宽度。
+source = source.replace("Modifier.weight(1f).fillMaxHeight()", "Modifier.fillMaxWidth()")
+
+# 宫格之间的横向 spacer 在列式布局下不再需要。
+source = source.replace("\n        Spacer(Modifier.width(spacerWidth))\n", "\n")
+
+path.write_text(source, encoding="utf-8")
+print("Classic vertical menu list restored (LibraryMenuGroup: Row -> Column).")
+PYMENULIST
