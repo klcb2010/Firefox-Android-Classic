@@ -435,3 +435,26 @@ source = source.replace("\n        Spacer(Modifier.width(spacerWidth))\n", "\n")
 path.write_text(source, encoding="utf-8")
 print("Classic vertical menu list restored (LibraryMenuGroup: Row -> Column).")
 PYMENULIST
+
+# ---------------------------------------------------------------------------
+# 经典 UI：把菜单入口切回 148 的 MenuDialogFragment。
+#
+# 161 用 isMenuCustomizationEnabled=true 打开新的 Compose 菜单
+# (MenuFragment + MenuItemProviders + 2x2 宫格)。161 同时完整保留了 148 的
+# 入口 MenuDialogFragment（actionGlobalMenuDialogFragment），它渲染的是
+# MainMenu.kt（上面已改成纵向列表）。关闭该开关即回到 148 的菜单路径。
+# ---------------------------------------------------------------------------
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/utils/Settings.kt" <<'PYMENUFLAG'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+source = path.read_text(encoding="utf-8")
+old = "    val isMenuCustomizationEnabled = true\n"
+new = "    val isMenuCustomizationEnabled = false\n"
+if source.count(old) != 1:
+    raise SystemExit("无法关闭菜单定制开关：锚点不唯一")
+source = source.replace(old, new, 1)
+path.write_text(source, encoding="utf-8")
+print("  - isMenuCustomizationEnabled: true -> false（菜单回到 148 MenuDialogFragment）")
+PYMENUFLAG
