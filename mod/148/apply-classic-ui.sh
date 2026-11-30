@@ -507,25 +507,11 @@ path.write_text(source, encoding="utf-8")
 print("Classic bottom navigation restored (Homepage/SiteInfo/Back/Forward/Share/Refresh).")
 PYNAV
 
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/utils/Settings.kt" <<'PYEXPANDED'
-from pathlib import Path
-import sys
-
-path = Path(sys.argv[1])
-source = path.read_text(encoding="utf-8")
-old = """    var shouldUseExpandedToolbar by
-        booleanPreference(
-            key = appContext.getPreferenceKey(R.string.pref_key_toolbar_expanded),
-            default = { FxNimbus.features.defaultExpandedToolbar.value().enabled },"""
-new = """    var shouldUseExpandedToolbar by
-        booleanPreference(
-            key = appContext.getPreferenceKey(R.string.pref_key_toolbar_expanded),
-            default = { true },"""
-# Settings.kt 里该声明可能被重复引用，只替换第一次出现（即真正的属性声明）。
-if old not in source:
-    raise SystemExit("经典工具栏适配失败：找不到 shouldUseExpandedToolbar 声明")
-print(f"  - shouldUseExpandedToolbar occurrences: {source.count(old)}")
-source = source.replace(old, new, 1)
-path.write_text(source, encoding="utf-8")
-print("  - shouldUseExpandedToolbar default -> true")
-PYEXPANDED
+SETTINGS_KT="$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/utils/Settings.kt"
+EXPANDED_OLD='default = { FxNimbus.features.defaultExpandedToolbar.value().enabled }'
+if grep -qF "$EXPANDED_OLD" "$SETTINGS_KT"; then
+  sed -i "s|$EXPANDED_OLD|default = { true }|" "$SETTINGS_KT"
+  echo "  - shouldUseExpandedToolbar default -> true"
+else
+  echo "  - shouldUseExpandedToolbar 已是常量默认值，跳过"
+fi
