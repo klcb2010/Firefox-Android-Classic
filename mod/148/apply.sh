@@ -117,12 +117,13 @@ if [[ -n "$(git -C "$ROOT" status --porcelain -- mobile/android/geckoview)" ]]; 
 fi
 
 # Android Components 只允许 compose/browser-toolbar 展示层发生变化。
-if git -C "$ROOT" status --porcelain -- mobile/android/android-components |
-  awk '{print $2}' |
-  grep -v -E '^mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/(BrowserToolbar|BrowserDisplayToolbar|BrowserEditToolbar|ActionContainer|NavigationBar)\.kt$|^mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/ui/(FullDisplayToolbar|MinimalDisplayToolbar|Origin|ActionButton|SearchSelector|TabCounter|PopupToMenuItemsMapper)\.kt$' |
-  grep -q .; then
+AC_STATUS="$(git -C "$ROOT" status --porcelain -- mobile/android/android-components)"
+AC_UNEXPECTED="$(
+  printf '%s\n' "$AC_STATUS" | awk '{print $2}' | grep -v -E '^mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/(BrowserToolbar|BrowserDisplayToolbar|BrowserEditToolbar|ActionContainer|NavigationBar)\.kt$|^mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/ui/(FullDisplayToolbar|MinimalDisplayToolbar|Origin|ActionButton|SearchSelector|TabCounter|PopupToMenuItemsMapper)\.kt$' || true
+)"
+if [[ -n "$AC_UNEXPECTED" ]]; then
   echo "::error::Android Components 出现了 compose/browser-toolbar 之外的改动，拒绝继续"
-  git -C "$ROOT" status --porcelain -- mobile/android/android-components
+  printf '%s\n' "$AC_STATUS"
   exit 1
 fi
 
@@ -135,8 +136,10 @@ fi
   echo "settings, toolbar presentation, layouts, drawables, strings, metrics and Nimbus FML)."
   echo "Removed $DELETED files that only exist in the current release."
   echo
-  echo "Fenix app changes:"
-  git -C "$ROOT" status --porcelain -- mobile/android/fenix | head -200
+  echo "Fenix app changes (first 200):"
+  FENIX_STATUS="$(git -C "$ROOT" status --porcelain -- mobile/android/fenix)"
+  printf '%s\n' "$FENIX_STATUS" | awk 'NR<=200'
+  echo "  ... total $(printf '%s\n' "$FENIX_STATUS" | wc -l) entries"
   echo
   echo "Android Components presentation changes (compose/browser-toolbar only):"
   git -C "$ROOT" status --porcelain -- mobile/android/android-components
