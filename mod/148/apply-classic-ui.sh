@@ -459,53 +459,6 @@ path.write_text(source, encoding="utf-8")
 print("  - isMenuCustomizationEnabled: true -> false（菜单回到 148 MenuDialogFragment）")
 PYMENUFLAG
 
-# ---------------------------------------------------------------------------
-# 经典 UI：底部导航栏按 148 的排列与内容配置。
-#
-# 161 的 buildNavigationActions() 只在 expanded-toolbar 模式返回
-# Home/Share/NewTab/TabCounter/Menu。148 关闭 Unified Search/Trust Panel 后，
-# 底部是「主页 / 站点信息(锁) / 后退 / 前进 / 分享 / 刷新」且常驻。这里直接
-# 按 148 的顺序返回这六个动作，并让 expanded-toolbar 默认开启。
-# ---------------------------------------------------------------------------
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/toolbar/BrowserToolbarMiddleware.kt" <<'PYNAV'
-from pathlib import Path
-import sys
-
-path = Path(sys.argv[1])
-source = path.read_text(encoding="utf-8")
-
-old = """        return listOf(
-                ToolbarActionConfig(primarySlotAction) { shouldUseExpandedToolbar && isTallWindow && !isWideWindow },
-                ToolbarActionConfig(ToolbarAction.Share) { shouldUseExpandedToolbar && isTallWindow && !isWideWindow },
-                ToolbarActionConfig(ToolbarAction.NewTab) { shouldUseExpandedToolbar && isTallWindow && !isWideWindow },
-                ToolbarActionConfig(ToolbarAction.TabCounter) {
-                    shouldUseExpandedToolbar && isTallWindow && !isWideWindow
-                },
-                ToolbarActionConfig(ToolbarAction.Menu) { shouldUseExpandedToolbar && isTallWindow && !isWideWindow },
-            )
-            .filter { config ->
-                config.isVisible()
-            }
-            .map { config ->
-                buildAction(config.action, Source.NavigationBar)
-            }"""
-new = """        return listOf(
-                ToolbarActionConfig(ToolbarAction.Homepage),
-                ToolbarActionConfig(ToolbarAction.SiteInfo),
-                ToolbarActionConfig(ToolbarAction.Back),
-                ToolbarActionConfig(ToolbarAction.Forward),
-                ToolbarActionConfig(ToolbarAction.Share),
-                ToolbarActionConfig(ToolbarAction.RefreshOrStop),
-            )
-            .map { config ->
-                buildAction(config.action, Source.NavigationBar)
-            }"""
-if source.count(old) != 1:
-    raise SystemExit("经典底部导航适配失败：buildNavigationActions 锚点不唯一")
-source = source.replace(old, new, 1)
-path.write_text(source, encoding="utf-8")
-print("Classic bottom navigation restored (Homepage/SiteInfo/Back/Forward/Share/Refresh).")
-PYNAV
 
 SETTINGS_KT="$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/utils/Settings.kt"
 EXPANDED_OLD='default = { FxNimbus.features.defaultExpandedToolbar.value().enabled }'
