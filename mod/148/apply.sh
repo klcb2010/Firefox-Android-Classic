@@ -65,22 +65,16 @@ echo "  - removed $DELETED files that do not exist in 148.0.2"
 
 echo "== 移除当前版本新增的 longfox 模块 =="
 rm -rf "$ROOT/mobile/android/fenix/app/longfox"
-if [[ -f "$ROOT/mobile/android/fenix/settings.gradle" ]] && grep -q "longfox" "$ROOT/mobile/android/fenix/settings.gradle"; then
-  sed -i "/longfox/d" "$ROOT/mobile/android/fenix/settings.gradle"
+LONGFOX_GRADLE="$ROOT/longfox-gradle-files.txt"
+grep -rl --include='*.gradle' --include='*.gradle.kts' "longfox" "$ROOT/mobile/android" > "$LONGFOX_GRADLE" 2>/dev/null || true
+if [[ -s "$LONGFOX_GRADLE" ]]; then
+  echo "  - gradle files still referencing longfox:"
+  sed "s|$ROOT/||" "$LONGFOX_GRADLE"
+  xargs -a "$LONGFOX_GRADLE" -d '\n' python3 "$MOD_DIR/strip_longfox.py"
+else
+  echo "  - no gradle reference to longfox left"
 fi
-python3 - "$ROOT/mobile/android/fenix/app/build.gradle" <<'PYLONG'
-from pathlib import Path
-import sys
-
-path = Path(sys.argv[1])
-source = path.read_text(encoding="utf-8")
-lines = source.splitlines(keepends=True)
-kept = [line for line in lines if "project('longfox')" not in line]
-if len(kept) == len(lines):
-    raise SystemExit("无法移除 longfox 模块依赖：未找到对应行")
-path.write_text("".join(kept), encoding="utf-8")
-print("  - removed implementation project('longfox')")
-PYLONG
+rm -f "$LONGFOX_GRADLE"
 
 echo "== 回退 148 工具栏展示层并应用 API 适配 =="
 "$MOD_DIR/apply-classic-ui.sh" "$ROOT" "$CLASSIC_SHA"
