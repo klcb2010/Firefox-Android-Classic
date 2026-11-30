@@ -386,3 +386,14 @@ for unused_import in (
 path.write_text(source, encoding="utf-8")
 print("Classic homepage header preview removed for Firefox 161 theme APIs.")
 PY
+
+# ---------------------------------------------------------------------------
+# 主页主体（Firefox 148）：
+# 148 的 Homepage / MiddleSearchHomepage / PrivateBrowsingDescription 是主页
+# 内容区的组合层。161 在这三个文件里改成了新的 section 参数与状态模型，
+# 这里恢复 148 的组合与顺序，随后的适配段再把 161 新增的回调参数接上。
+# ---------------------------------------------------------------------------
+copy_classic_ui_file "mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/ui/Homepage.kt"
+copy_classic_ui_file "mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/ui/MiddleSearchHomepage.kt"
+copy_classic_ui_file "mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/ui/PrivateBrowsingDescription.kt"
+copy_classic_ui_file "mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/ui/HomepageTestTag.kt"
