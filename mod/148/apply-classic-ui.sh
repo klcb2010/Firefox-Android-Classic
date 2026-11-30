@@ -567,8 +567,8 @@ ensure("import mozilla.components.compose.browser.toolbar.concept.Action.ActionB
        "import mozilla.components.compose.browser.toolbar.NavigationBar\n")
 ensure("import mozilla.components.ui.icons.R as iconsR\n",
        "import mozilla.components.support.utils.KeyboardState\n")
-ensure("import androidx.compose.ui.res.stringResource\n",
-       "import androidx.compose.ui.Modifier\n")
+ensure("import mozilla.components.compose.browser.toolbar.store.BrowserToolbarInteraction.BrowserToolbarEvent.Source\n",
+       "import mozilla.components.compose.browser.toolbar.store.BrowserToolbarStore\n")
 
 old_cond = "        if (uiState.displayState.navigationActions.isNotEmpty()) {"
 new_cond = "        // 经典 UI：底部导航栏常驻，动作按 148 硬编码，不依赖工具栏 store 的数据流。\n        run {"
@@ -583,27 +583,27 @@ new_actions = """                    NavigationBar(
                         actions = listOf(
                             ActionButtonRes(
                                 drawableResId = iconsR.drawable.mozac_ic_home_24,
-                                contentDescription = stringResource(R.string.browser_menu_homepage),
+                                contentDescription = R.string.browser_menu_homepage),
                                 onClick = DisplayActions.HomepageClicked(Source.Unknown),
                             ),
                             ActionButtonRes(
                                 drawableResId = iconsR.drawable.mozac_ic_back_24,
-                                contentDescription = stringResource(R.string.browser_menu_back),
+                                contentDescription = R.string.browser_menu_back),
                                 onClick = DisplayActions.NavigateBackClicked(Source.Unknown),
                             ),
                             ActionButtonRes(
                                 drawableResId = iconsR.drawable.mozac_ic_forward_24,
-                                contentDescription = stringResource(R.string.browser_menu_forward),
+                                contentDescription = R.string.browser_menu_forward),
                                 onClick = DisplayActions.NavigateForwardClicked,
                             ),
                             ActionButtonRes(
                                 drawableResId = iconsR.drawable.mozac_ic_share_android_24,
-                                contentDescription = stringResource(R.string.browser_menu_share),
+                                contentDescription = R.string.browser_menu_share),
                                 onClick = DisplayActions.ShareClicked(Source.Unknown),
                             ),
                             ActionButtonRes(
                                 drawableResId = iconsR.drawable.mozac_ic_arrow_clockwise_24,
-                                contentDescription = stringResource(R.string.browser_menu_refresh),
+                                contentDescription = R.string.browser_menu_refresh),
                                 onClick = DisplayActions.RefreshClicked(bypassCache = false),
                             ),
                         ),"""
