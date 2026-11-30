@@ -662,3 +662,41 @@ t = t.rstrip("\n") + "\n\n/** 148 经典 UI 的菜单宽度：屏宽约 2/3，�
 p.write_text(t, encoding="utf-8")
 print("经典 UI：菜单浮层已收窄")
 PYNARROW
+
+# ---
+# 经典 UI：地址栏右侧第一个按钮固定为主页（148 恒有房子键）。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/toolbar/BrowserToolbarMiddleware.kt" <<'PYHOMEBTN'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+old = "        val primarySlotAction = ShortcutType.fromValue(settings.activeSimpleToolbarShortcutKey)?.toToolbarAction()"
+new = "        val primarySlotAction: ToolbarAction? = ToolbarAction.Homepage"
+if old in t:
+    t = t.replace(old, new, 1)
+    p.write_text(t, encoding="utf-8")
+    print("经典 UI：地址栏右侧固定主页按钮")
+elif new in t:
+    print("经典 UI：主页按钮已固定，跳过")
+else:
+    raise SystemExit("主页按钮适配失败：primarySlotAction 锚点未命中")
+PYHOMEBTN
+
+# ---
+# 经典 UI：不显示底部导航栏（148 的形态不需要它）。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/toolbar/BrowserNavigationBar.kt" <<'PYNONAVBAR'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+old = "        // 经典 UI：底部导航栏常驻，动作按 148 硬编码，不依赖工具栏 store 的数据流。\n        run {"
+new = "        // 经典 UI：148 的形态不需要底部导航栏，这里保持不渲染。\n        if (false) {"
+if old in t:
+    t = t.replace(old, new, 1)
+    p.write_text(t, encoding="utf-8")
+    print("经典 UI：底部导航栏已关闭")
+elif new in t:
+    print("经典 UI：底部导航栏已是关闭状态，跳过")
+else:
+    raise SystemExit("底部导航栏适配失败：渲染条件锚点未命中")
+PYNONAVBAR
