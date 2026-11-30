@@ -52,6 +52,8 @@ def main(paths):
             if updated.count(unused) == 1:
                 updated = updated.replace(unused, "", 1)
         if updated != source:
+            # 删除预览后文件尾部可能留下多余空行，git diff --check 会拒绝。
+            updated = updated.rstrip("\n") + "\n"
             path.write_text(updated, encoding="utf-8")
             print(f"  - previews stripped: {path.name}")
 
