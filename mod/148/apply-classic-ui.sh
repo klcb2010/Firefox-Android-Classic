@@ -359,3 +359,30 @@ if source.count(dupe) == 0:
 path.write_text(source, encoding="utf-8")
 print("Classic toolbar adaptive width source adapted for Firefox 161.")
 PY
+
+# 148 -> 161 API 适配：148 的 HomepageHeader 预览使用 org.mozilla.fenix.theme.Theme
+# 与 ThemeProvider 作为 @PreviewParameter，而 161 已移除这两个预览辅助类型。
+# 预览代码不参与 APK 产物，移除预览函数及其导入；布局与交互保持不变。
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/ui/HomepageHeader.kt" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+source = path.read_text(encoding="utf-8")
+
+marker = "@Preview\n@Composable\nprivate fun HomepageHeaderPreview("
+index = source.find(marker)
+if index < 0:
+    raise SystemExit("经典主页头部适配失败：找不到 HomepageHeaderPreview")
+source = source[:index].rstrip() + "\n"
+
+for unused_import in (
+    "import org.mozilla.fenix.theme.Theme\n",
+    "import org.mozilla.fenix.theme.ThemeProvider\n",
+):
+    if source.count(unused_import) == 1:
+        source = source.replace(unused_import, "", 1)
+
+path.write_text(source, encoding="utf-8")
+print("Classic homepage header preview removed for Firefox 161 theme APIs.")
+PY
