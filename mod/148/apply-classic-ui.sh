@@ -386,3 +386,113 @@ for unused_import in (
 path.write_text(source, encoding="utf-8")
 print("Classic homepage header preview removed for Firefox 161 theme APIs.")
 PY
+
+# ---------------------------------------------------------------------------
+# 菜单（Firefox 148 菜单内容层）
+#
+# Firefox 161 用 isMenuCustomizationEnabled 把菜单入口切到新的 Compose 菜单
+# (MenuFragment + MenuItemProviders + 2x2 宫格)。161 同时完整保留了 148 的入口
+# MenuDialogFragment（BrowserFragmentDirections.actionGlobalMenuDialogFragment），
+# 所以关掉这个开关就回到 148 的菜单入口。
+#
+# 外壳 MenuDialogBottomSheet 保留 161 版本（161 新增 MenuHandleState /
+# SnackbarHostState 参数），只回滚菜单内容层，避免与 161 的弹层状态耦合。
+# ---------------------------------------------------------------------------
+CLI_MOD_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+MENU_COMPOSE="$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose"
+
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/utils/Settings.kt" <<'PYMENUFLAG'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+source = path.read_text(encoding="utf-8")
+old = "    val isMenuCustomizationEnabled = true\n"
+new = "    val isMenuCustomizationEnabled = false\n"
+if source.count(old) != 1:
+    raise SystemExit("无法关闭菜单定制开关：锚点不唯一")
+source = source.replace(old, new, 1)
+path.write_text(source, encoding="utf-8")
+print("  - isMenuCustomizationEnabled: true -> false（菜单回到 148 入口）")
+PYMENUFLAG
+
+copy_classic_ui_file "mobile/android/fenix/app/src/main/java/org/mozilla/fenix/compose/BottomSheetHandle.kt"
+copy_classic_ui_file "mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MainMenu.kt"
+copy_classic_ui_file "mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MenuScaffold.kt"
+copy_classic_ui_file "mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MenuGroup.kt"
+copy_classic_ui_file "mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MenuItem.kt"
+copy_classic_ui_file "mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MenuBanner.kt"
+copy_classic_ui_file "mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MenuNavigation.kt"
+copy_classic_ui_file "mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MoreSettingsSubmenu.kt"
+copy_classic_ui_file "mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/LibraryMenuItem.kt"
+copy_classic_ui_file "mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/ExtensionsMenuItem.kt"
+copy_classic_ui_file "mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/AddonMenuItem.kt"
+copy_classic_ui_file "mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/header/MozillaAccountMenuItem.kt"
+copy_classic_ui_file "mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/header/SubmenuHeader.kt"
+
+# 148 -> 161 API 适配：MainMenu 增加 161 调用方传入的参数，保留 148 的 isPrivate。
+python3 - "$MENU_COMPOSE/MainMenu.kt" <<'PYMENUSIG'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+source = path.read_text(encoding="utf-8")
+
+start = source.find("fun MainMenu(")
+if start < 0:
+    raise SystemExit("经典菜单适配失败：找不到 MainMenu 声明")
+end = source.find("\n) {", start)
+if end < 0:
+    raise SystemExit("经典菜单适配失败：找不到 MainMenu 参数表结尾")
+signature = source[start:end]
+
+old_params = "    isPdf: Boolean,\n    isPrivate: Boolean,\n    isReaderViewActive: Boolean,\n"
+if signature.count(old_params) != 1:
+    raise SystemExit("经典菜单适配失败：isPrivate 参数位置不唯一")
+signature = signature.replace(
+    old_params,
+    "    isPdf: Boolean,\n"
+    "    showIPProtection: Boolean,\n"
+    "    showPasswords: Boolean,\n"
+    "    ipProtectionMenuState: IPProtectionMenuState,\n"
+    "    onCustomizeHomepageButtonClick: () -> Unit,\n"
+    "    onIPProtectionClick: () -> Unit,\n"
+    "    onIPProtectionNavigate: () -> Unit,\n"
+    "    isReaderViewActive: Boolean,\n",
+    1,
+)
+
+tail = "    extensionSubmenu: @Composable () -> Unit,"
+if signature.count(tail) != 1:
+    raise SystemExit("经典菜单适配失败：extensionSubmenu 参数不唯一")
+signature = signature.replace(
+    tail,
+    tail + "\n    isPrivate: Boolean = false,\n    pendingExtensionUpdatesDescription: String? = null,",
+    1,
+)
+
+source = source[:start] + signature + source[end:]
+
+anchor = "import org.mozilla.fenix.components.menu.store.WebExtensionMenuItem\n"
+extra = "import org.mozilla.fenix.components.menu.store.IPProtectionMenuState\n"
+if source.count(anchor) != 1:
+    raise SystemExit("经典菜单适配失败：store 导入锚点不唯一")
+if source.count(extra) == 0:
+    source = source.replace(anchor, anchor + extra, 1)
+
+path.write_text(source, encoding="utf-8")
+print("Classic main menu signature adapted for the Firefox 161 caller.")
+PYMENUSIG
+
+python3 "$CLI_MOD_DIR/strip_previews.py" \
+  "$MENU_COMPOSE/MainMenu.kt" \
+  "$MENU_COMPOSE/MenuScaffold.kt" \
+  "$MENU_COMPOSE/MenuGroup.kt" \
+  "$MENU_COMPOSE/MenuItem.kt" \
+  "$MENU_COMPOSE/MenuBanner.kt" \
+  "$MENU_COMPOSE/MenuNavigation.kt" \
+  "$MENU_COMPOSE/MoreSettingsSubmenu.kt" \
+  "$MENU_COMPOSE/LibraryMenuItem.kt" \
+  "$MENU_COMPOSE/AddonMenuItem.kt" \
+  "$MENU_COMPOSE/header/MozillaAccountMenuItem.kt" \
+  "$MENU_COMPOSE/header/SubmenuHeader.kt"
