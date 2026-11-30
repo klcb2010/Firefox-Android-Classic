@@ -281,3 +281,45 @@ source = source[:start] + block + source[end:]
 path.write_text(source, encoding="utf-8")
 print("Firefox 148 classic display-toolbar composition restored.")
 PY
+
+# ---------------------------------------------------------------------------
+# 148 -> 161 API 适配
+#
+# 161 的 Compose 版本移除了两处 148 UI 依赖的公开 API。这里只替换调用点，
+# 不改变 148 的布局与交互：
+#   1) SharedTransitionScope.ResizeMode.ScaleToBounds 已被移除；
+#      sharedBounds 的 resizeMode 参数省略时即使用默认缩放行为。
+#   2) AcornColors.ripple 已被移除；161 自身使用 colorScheme.onSurface
+#      作为 ripple 颜色，与 148 的视觉一致。
+# ---------------------------------------------------------------------------
+TOOLBAR_DIR="$ROOT/mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar"
+
+python3 - "$TOOLBAR_DIR/BrowserDisplayToolbar.kt" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+source = path.read_text(encoding="utf-8")
+old = "                    resizeMode = SharedTransitionScope.ResizeMode.ScaleToBounds(),\n"
+if source.count(old) != 1:
+    raise SystemExit("经典工具栏适配失败：ScaleToBounds 参数行不唯一")
+source = source.replace(old, "", 1)
+
+path.write_text(source, encoding="utf-8")
+print("Classic toolbar resizeMode adapted for Firefox 161 Compose.")
+PY
+
+python3 - "$TOOLBAR_DIR/ui/PopupToMenuItemsMapper.kt" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+source = path.read_text(encoding="utf-8")
+old = "color = AcornTheme.colors.ripple,"
+new = "color = MaterialTheme.colorScheme.onSurface,"
+if source.count(old) != 1:
+    raise SystemExit("经典工具栏适配失败：AcornColors.ripple 调用点不唯一")
+source = source.replace(old, new, 1)
+path.write_text(source, encoding="utf-8")
+print("Classic toolbar ripple color adapted for Firefox 161 AcornColors.")
+PY
