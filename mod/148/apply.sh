@@ -12,33 +12,84 @@ if [[ ! -d "$ROOT/.git" || ! -d "$ROOT/mobile/android/geckoview" || ! -d "$ROOT/
 fi
 
 echo "== 保存当前 Fenix 构建配置指纹 =="
-FENIX_SETTINGS_BEFORE="$(sha256sum "$ROOT/mobile/android/fenix/settings.gradle" | cut -d' ' -f1)"
 FENIX_ROOT_BUILD_BEFORE="$(sha256sum "$ROOT/mobile/android/fenix/build.gradle" | cut -d' ' -f1)"
 
-echo "== 获取 Firefox 148.0.2 经典 UI 基准版本信息 =="
+echo "== 获取 Firefox 148.0.2 源码基准 =="
 git -C "$ROOT" fetch --filter=blob:none --depth=1 "$UPSTREAM_URL" "$CLASSIC_REF"
 CLASSIC_SHA="$(git -C "$ROOT" rev-parse FETCH_HEAD)"
+echo "Classic baseline: $CLASSIC_SHA"
 
-echo "== 保留 Firefox 当前版本的完整 Fenix 应用源码 =="
-# 不再整体覆盖 app/src：148 的 Application、WebCompat、资源和状态模型
-# 与 161 的 Android Components API 不兼容。经典界面通过当前版本仍保留的
-# 功能开关关闭新版入口，避免回退安全修复和破坏新版构建接口。
+echo "== 还原当前源码树 =="
 git -C "$ROOT" checkout --detach --force HEAD
-if [[ ! -f "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/utils/Settings.kt" ]]; then
-  echo "::error::当前 Firefox 源码缺少 Fenix Settings.kt"
-  exit 1
-fi
-# DebugFenixApplication.kt is not present in every Firefox release; do not
-# require this optional debug-only source file during the compatibility check.
 
-echo "== 应用当前版本可用的经典界面默认设置 =="
+# ---------------------------------------------------------------------------
+# 源码级回滚：整个 Fenix 应用层（Kotlin 源码 + 布局 + 资源 + manifest +
+# metrics/nimbus 定义）替换为 Firefox 148.0.2。GeckoView 与 Android
+# Components 保持当前版本；只有 compose/browser-toolbar 的展示层需要回退
+# （见 apply-classic-ui.sh），因为 148 的 Fenix 代码调用 148 的工具栏 API。
+# ---------------------------------------------------------------------------
+echo "== 回滚 Fenix 应用层到 148.0.2 =="
+CLASSIC_PATHS=(
+  mobile/android/fenix/app/src/main
+  mobile/android/fenix/app/src/debug
+  mobile/android/fenix/app/src/release
+)
+for p in "${CLASSIC_PATHS[@]}"; do
+  if git -C "$ROOT" cat-file -e "$CLASSIC_SHA:$p" 2>/dev/null; then
+    git -C "$ROOT" checkout "$CLASSIC_SHA" -- "$p"
+    echo "  - restored $p"
+  fi
+done
+for f in metrics.yaml pings.yaml nimbus.fml.yaml; do
+  if git -C "$ROOT" cat-file -e "$CLASSIC_SHA:mobile/android/fenix/app/$f" 2>/dev/null; then
+    git -C "$ROOT" checkout "$CLASSIC_SHA" -- "mobile/android/fenix/app/$f"
+    echo "  - restored app/$f"
+  fi
+done
+
+echo "== 删除当前版本独有的 Fenix 应用层文件 =="
+DELETED=0
+for p in "${CLASSIC_PATHS[@]}"; do
+  CLASSIC_LIST="$(mktemp)"
+  CURRENT_LIST="$(mktemp)"
+  git -C "$ROOT" ls-tree -r --name-only "$CLASSIC_SHA" -- "$p" | sort > "$CLASSIC_LIST"
+  git -C "$ROOT" ls-tree -r --name-only HEAD -- "$p" | sort > "$CURRENT_LIST"
+  while IFS= read -r stale; do
+    [[ -z "$stale" ]] && continue
+    rm -f "$ROOT/$stale"
+    DELETED=$((DELETED + 1))
+  done < <(comm -13 "$CLASSIC_LIST" "$CURRENT_LIST")
+  rm -f "$CLASSIC_LIST" "$CURRENT_LIST"
+done
+echo "  - removed $DELETED files that do not exist in 148.0.2"
+
+echo "== 移除当前版本新增的 longfox 模块 =="
+rm -rf "$ROOT/mobile/android/fenix/app/longfox"
+if [[ -f "$ROOT/mobile/android/fenix/settings.gradle" ]] && grep -q "longfox" "$ROOT/mobile/android/fenix/settings.gradle"; then
+  sed -i "/longfox/d" "$ROOT/mobile/android/fenix/settings.gradle"
+fi
+python3 - "$ROOT/mobile/android/fenix/app/build.gradle" <<'PYLONG'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+source = path.read_text(encoding="utf-8")
+lines = source.splitlines(keepends=True)
+kept = [line for line in lines if "project('longfox')" not in line]
+if len(kept) == len(lines):
+    raise SystemExit("无法移除 longfox 模块依赖：未找到对应行")
+path.write_text("".join(kept), encoding="utf-8")
+print("  - removed implementation project('longfox')")
+PYLONG
+
+echo "== 回退 148 工具栏展示层并应用 API 适配 =="
 "$MOD_DIR/apply-classic-ui.sh" "$ROOT" "$CLASSIC_SHA"
-"$MOD_DIR/apply-miui-strictmode.sh" "$ROOT"
+# MIUI StrictMode 补丁是针对当前版本的锚点写的；148 源码里锚点不同时只告警，不阻塞构建。
+"$MOD_DIR/apply-miui-strictmode.sh" "$ROOT" || echo "::warning::apply-miui-strictmode.sh 未应用（148 源码管理锚点不同），已跳过"
 
 echo "== 切换正式版包名 tx.mozilla.firefox =="
-# Firefox 161 的 applicationId 基名为 org.mozilla，release 变体追加 ".firefox"。
-# 改成 tx.mozilla 后：release => tx.mozilla.firefox，与官方 org.mozilla.firefox 可共存。
-# release 变体在本地构建时由 releaseTemplate 自动使用 debug keystore 签名，产物可直接安装。
+# Firefox 的 applicationId 基名为 org.mozilla，release 变体追加 ".firefox"。
+# 改成 tx.mozilla 后：release => tx.mozilla.firefox，与官方包名可共存。
 python3 - "$ROOT/mobile/android/fenix/app/build.gradle" <<'PYID'
 from pathlib import Path
 import sys
@@ -54,49 +105,45 @@ path.write_text(source, encoding="utf-8")
 print("  - applicationId base: org.mozilla -> tx.mozilla (release => tx.mozilla.firefox)")
 PYID
 
-FENIX_SETTINGS_AFTER="$(sha256sum "$ROOT/mobile/android/fenix/settings.gradle" | cut -d' ' -f1)"
 FENIX_ROOT_BUILD_AFTER="$(sha256sum "$ROOT/mobile/android/fenix/build.gradle" | cut -d' ' -f1)"
-if [[ "$FENIX_SETTINGS_BEFORE" != "$FENIX_SETTINGS_AFTER" || "$FENIX_ROOT_BUILD_BEFORE" != "$FENIX_ROOT_BUILD_AFTER" ]]; then
-  echo "::error::当前 Fenix Gradle settings / root build 文件发生变化，拒绝继续"
+if [[ "$FENIX_ROOT_BUILD_BEFORE" != "$FENIX_ROOT_BUILD_AFTER" ]]; then
+  echo "::error::Fenix 根 build.gradle 发生变化，拒绝继续"
   exit 1
 fi
+
 if [[ -n "$(git -C "$ROOT" status --porcelain -- mobile/android/geckoview)" ]]; then
   echo "::error::GeckoView 工作树发生变化，拒绝继续"
   exit 1
 fi
 
-UNEXPECTED_AC_CHANGES="$(
-  git -C "$ROOT" diff --name-only -- mobile/android/android-components |
-    while IFS= read -r changed_path; do
-      case "$changed_path" in
-        mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/BrowserToolbar.kt|mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/ActionContainer.kt|mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/NavigationBar.kt|mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/BrowserDisplayToolbar.kt|mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/ui/FullDisplayToolbar.kt|mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/ui/MinimalDisplayToolbar.kt|mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/ui/ActionButton.kt|mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/ui/SearchSelector.kt|mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/ui/TabCounter.kt|mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/ui/PopupToMenuItemsMapper.kt|mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/ui/Origin.kt)
-          ;;
-        *)
-          printf '%s\n' "$changed_path"
-          ;;
-      esac
-    done
-)"
-if [[ -n "$UNEXPECTED_AC_CHANGES" ]]; then
-  echo "::error::经典 UI 注入修改了允许范围之外的 Android Components 文件："
-  printf '%s\n' "$UNEXPECTED_AC_CHANGES"
+# Android Components 只允许 compose/browser-toolbar 展示层发生变化。
+if git -C "$ROOT" status --porcelain -- mobile/android/android-components |
+  awk '{print $2}' |
+  grep -v -E '^mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/(BrowserToolbar|BrowserDisplayToolbar|BrowserEditToolbar|ActionContainer|NavigationBar)\.kt$|^mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/ui/(FullDisplayToolbar|MinimalDisplayToolbar|Origin|ActionButton|SearchSelector|TabCounter|PopupToMenuItemsMapper)\.kt$' |
+  grep -q .; then
+  echo "::error::Android Components 出现了 compose/browser-toolbar 之外的改动，拒绝继续"
+  git -C "$ROOT" status --porcelain -- mobile/android/android-components
   exit 1
 fi
 
 {
   echo "Firefox 148.0.2 classic UI baseline reference"
   echo "Classic baseline: $CLASSIC_SHA"
-  echo "Current source: $(git -C "$ROOT" rev-parse HEAD)"
+  echo "Current engine/components source: $(git -C "$ROOT" rev-parse HEAD)"
   echo
-  echo "Fenix app changes applied by this mod:"
-  git -C "$ROOT" diff --name-status -- mobile/android/fenix/app/src
+  echo "Fenix application layer restored from Firefox 148.0.2 (menus, tabs tray, homepage,"
+  echo "settings, toolbar presentation, layouts, drawables, strings, metrics and Nimbus FML)."
+  echo "Removed $DELETED files that only exist in the current release."
   echo
-  echo "Android Components UI files restored from Firefox 148:"
-  git -C "$ROOT" diff --name-status -- mobile/android/android-components/components/compose/browser-toolbar
+  echo "Fenix app changes:"
+  git -C "$ROOT" status --porcelain -- mobile/android/fenix | head -200
   echo
-  echo "Firefox 148 browser toolbar, action/menu popups, navigation bar, homepage header/search and basic tab-list presentation components are restored. Firefox 161 tab-management state, tab security/locking, middleware, engine and feature controllers remain in place; tab-group features are disabled by the compatibility defaults. GeckoView, toolbar state/middleware, browser engine APIs, and the remaining Firefox 161 application source are preserved."
+  echo "Android Components presentation changes (compose/browser-toolbar only):"
+  git -C "$ROOT" status --porcelain -- mobile/android/android-components
+  echo
+  echo "GeckoView and the rest of Android Components are unchanged."
 } | tee "$ROOT/classic-ui-security-delta.txt"
 
 echo
-echo "Firefox-Android-Classic mod/148 经典工具栏 UI 注入完成"
+echo "Firefox-Android-Classic mod/148 源码级 148 UI 回滚完成"
 echo "Classic UI baseline: $CLASSIC_SHA"
