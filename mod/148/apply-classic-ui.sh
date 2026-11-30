@@ -323,3 +323,39 @@ source = source.replace(old, new, 1)
 path.write_text(source, encoding="utf-8")
 print("Classic toolbar ripple color adapted for Firefox 161 AcornColors.")
 PY
+
+# 148 -> 161 API 适配：currentWindowAdaptiveInfo() 在 161 已标记为
+# DeprecationLevel.ERROR（要求改用 V2 / 自行测量宽度）。161 自身的
+# FullDisplayToolbar 已不再依赖自适应信息，改用 constraints 宽度判定。
+# 这里保留 148 的布局与阈值，只把宽度来源换成 Compose 的 LocalConfiguration。
+python3 - "$TOOLBAR_DIR/ui/FullDisplayToolbar.kt" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+source = path.read_text(encoding="utf-8")
+
+old_block = """    val windowSizeClass = currentWindowAdaptiveInfo().windowSizeClass
+    val isSmallWidthScreen = remember(windowSizeClass) {
+        windowSizeClass.minWidthDp < WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND
+    }"""
+new_block = """    val isSmallWidthScreen =
+        LocalConfiguration.current.screenWidthDp < WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND"""
+if source.count(old_block) != 1:
+    raise SystemExit("经典工具栏适配失败：windowSizeClass 计算块不唯一")
+source = source.replace(old_block, new_block, 1)
+
+deprecated_import = "import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo\n"
+if source.count(deprecated_import) == 1:
+    source = source.replace(deprecated_import, "", 1)
+
+anchor = "import androidx.compose.ui.Modifier\n"
+dupe = "import androidx.compose.ui.platform.LocalConfiguration\n"
+if source.count(anchor) != 1:
+    raise SystemExit("经典工具栏适配失败：Modifier 导入锚点不唯一")
+if source.count(dupe) == 0:
+    source = source.replace(anchor, anchor + dupe, 1)
+
+path.write_text(source, encoding="utf-8")
+print("Classic toolbar adaptive width source adapted for Firefox 161.")
+PY
