@@ -583,27 +583,27 @@ new_actions = """                    NavigationBar(
                         actions = listOf(
                             ActionButtonRes(
                                 drawableResId = iconsR.drawable.mozac_ic_home_24,
-                                contentDescription = R.string.browser_menu_homepage),
+                                contentDescription = R.string.browser_menu_homepage,
                                 onClick = DisplayActions.HomepageClicked(Source.Unknown),
                             ),
                             ActionButtonRes(
                                 drawableResId = iconsR.drawable.mozac_ic_back_24,
-                                contentDescription = R.string.browser_menu_back),
+                                contentDescription = R.string.browser_menu_back,
                                 onClick = DisplayActions.NavigateBackClicked(Source.Unknown),
                             ),
                             ActionButtonRes(
                                 drawableResId = iconsR.drawable.mozac_ic_forward_24,
-                                contentDescription = R.string.browser_menu_forward),
+                                contentDescription = R.string.browser_menu_forward,
                                 onClick = DisplayActions.NavigateForwardClicked,
                             ),
                             ActionButtonRes(
                                 drawableResId = iconsR.drawable.mozac_ic_share_android_24,
-                                contentDescription = R.string.browser_menu_share),
+                                contentDescription = R.string.browser_menu_share,
                                 onClick = DisplayActions.ShareClicked(Source.Unknown),
                             ),
                             ActionButtonRes(
                                 drawableResId = iconsR.drawable.mozac_ic_arrow_clockwise_24,
-                                contentDescription = R.string.browser_menu_refresh),
+                                contentDescription = R.string.browser_menu_refresh,
                                 onClick = DisplayActions.RefreshClicked(bypassCache = false),
                             ),
                         ),"""
