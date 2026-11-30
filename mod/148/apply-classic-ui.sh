@@ -546,34 +546,6 @@ if grep -qF "$EXPANDED_OLD" "$SETTINGS_KT"; then
   echo "  - shouldUseExpandedToolbar default -> true"
 fi
 
-# ---
-# 经典 UI：把「工具栏位置」固定为顶部，从而让 161 的 BrowserNavigationBar
-# （只在 shouldUseBottomToolbar == false 时才 addToParent）真正被加入视图树。
-# ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/utils/Settings.kt" <<'PYTOOLBARPOS'
-import sys, pathlib
-p = pathlib.Path(sys.argv[1])
-t = p.read_text(encoding="utf-8")
-old = """    var shouldUseBottomToolbar by
-        booleanPreference(
-            key = appContext.getPreferenceKey(R.string.pref_key_toolbar_bottom),
-            default = { FxNimbus.features.defaultBottomToolbar.value().enabled },
-            persistDefaultIfNotExists = true,
-        )"""
-new = """    var shouldUseBottomToolbar: Boolean
-        get() = false
-        set(@Suppress("UNUSED_PARAMETER") value) {
-            // Classic UI: toolbar stays on top, navigation bar goes to the bottom.
-        }"""
-if old in t:
-    t = t.replace(old, new, 1)
-    p.write_text(t, encoding="utf-8")
-    print("经典 UI：shouldUseBottomToolbar 已固定为 false")
-elif "get() = false\n        set(@Suppress(\"UNUSED_PARAMETER\") value)" in t:
-    print("经典 UI：shouldUseBottomToolbar 已是固定值，跳过")
-else:
-    raise SystemExit("工具栏位置适配失败：shouldUseBottomToolbar 锚点未命中")
-PYTOOLBARPOS
 
 # ---
 # 经典 UI：底部导航栏动作硬编码（主页/后退/前进/分享/刷新），不再依赖工具栏 store 数据流。
