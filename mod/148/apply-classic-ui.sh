@@ -634,3 +634,31 @@ elif new in t:
 else:
     raise SystemExit("菜单适配失败：MenuState.isMoreMenuExpanded 锚点未命中")
 PYMOREEXP
+
+# ---
+# 经典 UI：菜单浮层改为窄卡片（148 的菜单约为屏宽 2/3 的居中卡片）。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/compose/navigation/BottomSheetScene.kt" <<'PYNARROW'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+if "sheetMaxWidth = NARROW_SHEET_WIDTH" in t:
+    print("经典 UI：菜单宽度已收窄，跳过")
+    raise SystemExit(0)
+old = """        ModalBottomSheet(
+            onDismissRequest = onBack,
+            properties = modalBottomSheetProperties,
+            sheetState = sheetState,"""
+new = """        ModalBottomSheet(
+            onDismissRequest = onBack,
+            properties = modalBottomSheetProperties,
+            sheetState = sheetState,
+            sheetMaxWidth = NARROW_SHEET_WIDTH,"""
+if old not in t:
+    raise SystemExit("菜单宽度适配失败：ModalBottomSheet 锚点未命中")
+t = t.replace(old, new, 1)
+# 常量定义放在文件末尾的 private const 区域之后追加
+t = t.rstrip("\n") + "\n\n/** 148 经典 UI 的菜单宽度：屏宽约 2/3，避免铺满整个屏幕。 */\nprivate val NARROW_SHEET_WIDTH = 300.dp\n"
+p.write_text(t, encoding="utf-8")
+print("经典 UI：菜单浮层已收窄")
+PYNARROW
