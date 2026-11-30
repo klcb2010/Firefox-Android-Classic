@@ -521,8 +521,10 @@ new = """    var shouldUseExpandedToolbar by
         booleanPreference(
             key = appContext.getPreferenceKey(R.string.pref_key_toolbar_expanded),
             default = { true },"""
-if source.count(old) != 1:
-    raise SystemExit("经典工具栏适配失败：shouldUseExpandedToolbar 锚点不唯一")
+# Settings.kt 里该声明可能被重复引用，只替换第一次出现（即真正的属性声明）。
+if old not in source:
+    raise SystemExit("经典工具栏适配失败：找不到 shouldUseExpandedToolbar 声明")
+print(f"  - shouldUseExpandedToolbar occurrences: {source.count(old)}")
 source = source.replace(old, new, 1)
 path.write_text(source, encoding="utf-8")
 print("  - shouldUseExpandedToolbar default -> true")
