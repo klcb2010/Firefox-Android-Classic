@@ -615,3 +615,22 @@ elif new_actions not in b:
 p.write_text(b, encoding="utf-8")
 print("经典 UI：底部导航栏动作已硬编码")
 PYNAVBAR
+
+# ---
+# 经典 UI：菜单中的「更多」分组默认展开（148 是一次列出全部条目）。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/store/MenuState.kt" <<'PYMOREEXP'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+old = "    val isMoreMenuExpanded: Boolean = false,"
+new = "    val isMoreMenuExpanded: Boolean = true,"
+if old in t:
+    t = t.replace(old, new, 1)
+    p.write_text(t, encoding="utf-8")
+    print("经典 UI：菜单「更多」默认展开")
+elif new in t:
+    print("经典 UI：菜单「更多」已默认展开，跳过")
+else:
+    raise SystemExit("菜单适配失败：MenuState.isMoreMenuExpanded 锚点未命中")
+PYMOREEXP
