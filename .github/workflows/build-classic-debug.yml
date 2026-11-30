@@ -21,7 +21,7 @@ on:
       version_name:
         description: "Output APK / artifact version suffix"
         required: true
-        default: "161.4"
+        default: "161.5"
 
 permissions:
   contents: write
@@ -36,7 +36,7 @@ jobs:
     env:
       SOURCE_REF: ${{ inputs.source_ref || 'FIREFOX_161_0_RELEASE' }}
       CLASSIC_REF: ${{ inputs.classic_ref || 'FIREFOX_148_0_2_RELEASE' }}
-      VERSION_NAME: ${{ inputs.version_name || '161.4' }}
+      VERSION_NAME: ${{ inputs.version_name || '161.5' }}
     timeout-minutes: 240
     steps:
       - name: Checkout mod repository

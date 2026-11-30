@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT="${1:?用法：$0 <mozilla-central源码目录>}"
+ROOT="${1:?用法：$0 <mozilla-central源码目录> <148经典源码SHA>}"
+CLASSIC_SHA="${2:?缺少Firefox 148经典源码SHA}"
 SETTINGS="$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/utils/Settings.kt"
 
 if [[ ! -f "$SETTINGS" ]]; then
@@ -73,4 +74,210 @@ for name, replacement in overrides.items():
 
 path.write_text(source, encoding="utf-8")
 print("Firefox classic UI compatibility defaults applied.")
+PY
+
+
+# Restore the Firefox 148 browser-toolbar presentation while keeping the
+# Firefox 161 toolbar store, middleware, browser state, and engine integration.
+copy_classic_ui_file() {
+  local relative_path="$1"
+  local destination="$ROOT/$relative_path"
+  mkdir -p "$(dirname "$destination")"
+  if ! git -C "$ROOT" show "$CLASSIC_SHA:$relative_path" > "$destination"; then
+    rm -f "$destination"
+    curl --fail --location --silent --show-error --retry 4 --retry-all-errors --retry-delay 2 --connect-timeout 20 --max-time 120 \
+      "https://raw.githubusercontent.com/mozilla-firefox/firefox/$CLASSIC_SHA/$relative_path" \
+      -o "$destination"
+  fi
+  test -s "$destination"
+  echo "  - restored 148 UI: $relative_path"
+}
+
+copy_classic_ui_file "mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/BrowserDisplayToolbar.kt"
+copy_classic_ui_file "mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/ActionContainer.kt"
+copy_classic_ui_file "mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/NavigationBar.kt"
+copy_classic_ui_file "mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/ui/FullDisplayToolbar.kt"
+copy_classic_ui_file "mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/ui/MinimalDisplayToolbar.kt"
+copy_classic_ui_file "mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/ui/Origin.kt"
+copy_classic_ui_file "mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/ui/ActionButton.kt"
+copy_classic_ui_file "mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/ui/SearchSelector.kt"
+copy_classic_ui_file "mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/ui/TabCounter.kt"
+copy_classic_ui_file "mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/ui/PopupToMenuItemsMapper.kt"
+copy_classic_ui_file "mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/ui/SearchBar.kt"
+copy_classic_ui_file "mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/ui/HomepageHeader.kt"
+copy_classic_ui_file "mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/ui/tabitems/BasicTabListItem.kt"
+
+# Adapt the 148 homepage header to the 161 caller while retaining the 148
+# wordmark and private-mode control layout.
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/ui/HomepageHeader.kt" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+source = path.read_text(encoding="utf-8")
+old_signature = """fun HomepageHeader(
+    wordmarkTextColor: Color?,
+    privateBrowsingButtonColor: Color,
+    browsingMode: BrowsingMode,
+    browsingModeChanged: (BrowsingMode) -> Unit,
+) {"""
+new_signature = """fun HomepageHeader(
+    browsingMode: BrowsingMode,
+    showStoriesButton: Boolean,
+    showButtons: Boolean,
+    browsingModeChanged: (BrowsingMode) -> Unit,
+    onStoriesTapped: () -> Unit,
+) {"""
+if source.count(old_signature) != 1:
+    raise SystemExit("无法适配经典 HomepageHeader：函数签名不唯一")
+source = source.replace(old_signature, new_signature, 1)
+source = source.replace("fun HomepageHeader(", '@Suppress("UNUSED_PARAMETER")\nfun HomepageHeader(', 1)
+source = source.replace("        WordmarkText(wordmarkTextColor)", "        WordmarkText(null)", 1)
+old_button = """        PrivateBrowsingButton(
+            color = privateBrowsingButtonColor,
+            browsingMode = browsingMode,
+            browsingModeChanged = browsingModeChanged,
+        )"""
+new_button = """        if (showButtons) {
+            PrivateBrowsingButton(
+                color = colorResource(getAttr(iconsR.attr.mozac_ic_private_mode_circle_fill_icon_color)),
+                browsingMode = browsingMode,
+                browsingModeChanged = browsingModeChanged,
+            )
+        }"""
+if source.count(old_button) != 1:
+    raise SystemExit("无法适配经典 HomepageHeader：私密模式按钮位置不唯一")
+source = source.replace(old_button, new_button, 1)
+path.write_text(source, encoding="utf-8")
+print("Firefox 148 classic homepage header restored.")
+PY
+
+# Keep the classic compact action-row arrangement. The one 161-only transient
+# action is rendered as its icon so newer middleware remains compatible.
+python3 - "$ROOT/mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/ActionContainer.kt" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+source = path.read_text(encoding="utf-8")
+import_anchor = "import mozilla.components.compose.browser.toolbar.concept.Action.ActionButton\n"
+new_import = import_anchor + "import mozilla.components.compose.browser.toolbar.concept.Action.AnimatedPillActionRes\n"
+if source.count(import_anchor) != 1:
+    raise SystemExit("无法适配经典 ActionContainer：导入锚点不唯一")
+source = source.replace(import_anchor, new_import, 1)
+
+old_branch = """                is TabCounterAction -> {
+                    TabCounter(
+                        count = action.count,
+                        showPrivacyMask = action.showPrivacyMask,
+                        onClick = action.onClick,
+                        onLongClick = action.onLongClick,
+                        onInteraction = { onInteraction(it) },
+                    )
+                }"""
+new_branch = old_branch + """
+
+                is AnimatedPillActionRes -> {
+                    AppCompatResources.getDrawable(LocalContext.current, action.iconResId)?.let { icon ->
+                        ActionButtonComposable(
+                            icon = icon,
+                            contentDescription = stringResource(action.contentDescriptionResId),
+                            highlighted = action.highlighted,
+                            onClick = action.onClick,
+                            onInteraction = { onInteraction(it) },
+                        )
+                    }
+                }"""
+if source.count(old_branch) != 1:
+    raise SystemExit("无法适配经典 ActionContainer：TabCounter 分支不唯一")
+source = source.replace(old_branch, new_branch, 1)
+path.write_text(source, encoding="utf-8")
+print("Firefox 148 classic toolbar action arrangement restored.")
+PY
+
+# Keep the Firefox 161 wrapper's divider control while restoring the 148
+# navigation-bar layout.
+python3 - "$ROOT/mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/NavigationBar.kt" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+source = path.read_text(encoding="utf-8")
+old = "    toolbarGravity: ToolbarGravity = Top,\n    onInteraction:"
+new = "    toolbarGravity: ToolbarGravity = Top,\n    showDivider: Boolean = true,\n    onInteraction:"
+if source.count(old) != 1:
+    raise SystemExit("无法适配经典 NavigationBar：参数位置不唯一")
+source = source.replace(old, new, 1)
+old = "            if (toolbarGravity == Top) {"
+new = "            if (toolbarGravity == Top && showDivider) {"
+if source.count(old) != 1:
+    raise SystemExit("无法适配经典 NavigationBar：分隔线条件不唯一")
+source = source.replace(old, new, 1)
+path.write_text(source, encoding="utf-8")
+print("Firefox 148 classic navigation-bar layout restored.")
+PY
+
+# The 161 BrowserToolbar wrapper supplies extra visual parameters introduced
+# by the redesign. The restored 148 display composable intentionally uses the
+# original layout and does not consume those redesign-only parameters.
+python3 - "$ROOT/mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/BrowserToolbar.kt" <<'PY'
+from pathlib import Path
+import re
+import sys
+
+path = Path(sys.argv[1])
+source = path.read_text(encoding="utf-8")
+marker = "BrowserDisplayToolbar("
+start = source.find(marker)
+if start < 0:
+    raise SystemExit("找不到 BrowserDisplayToolbar 调用，拒绝应用不完整的经典 UI 补丁")
+
+open_paren = source.find("(", start)
+depth = 0
+quote = None
+escaped = False
+end = None
+for index in range(open_paren, len(source)):
+    char = source[index]
+    if quote:
+        if escaped:
+            escaped = False
+        elif char == "\\":
+            escaped = True
+        elif char == quote:
+            quote = None
+        continue
+    if char in ("'", '"'):
+        quote = char
+    elif char == "(":
+        depth += 1
+    elif char == ")":
+        depth -= 1
+        if depth == 0:
+            end = index + 1
+            break
+
+if end is None:
+    raise SystemExit("BrowserDisplayToolbar 调用括号不完整，拒绝修改")
+
+block = source[start:end]
+for argument in (
+    "backgroundColor",
+    "outlineColor",
+    "browserActionsColor",
+    "showDivider",
+):
+    block, count = re.subn(
+        rf"^\s*{argument}\s*=.*(?:\n|$)",
+        "",
+        block,
+        count=1,
+        flags=re.MULTILINE,
+    )
+    if count != 1:
+        raise SystemExit(f"经典工具栏适配失败：找不到唯一参数 {argument}")
+
+source = source[:start] + block + source[end:]
+path.write_text(source, encoding="utf-8")
+print("Firefox 148 classic display-toolbar composition restored.")
 PY

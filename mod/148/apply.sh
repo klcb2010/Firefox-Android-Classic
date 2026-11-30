@@ -32,7 +32,7 @@ fi
 # require this optional debug-only source file during the compatibility check.
 
 echo "== 应用当前版本可用的经典界面默认设置 =="
-"$MOD_DIR/apply-classic-ui.sh" "$ROOT"
+"$MOD_DIR/apply-classic-ui.sh" "$ROOT" "$CLASSIC_SHA"
 "$MOD_DIR/apply-miui-strictmode.sh" "$ROOT"
 
 FENIX_SETTINGS_AFTER="$(sha256sum "$ROOT/mobile/android/fenix/settings.gradle" | cut -d' ' -f1)"
@@ -41,8 +41,26 @@ if [[ "$FENIX_SETTINGS_BEFORE" != "$FENIX_SETTINGS_AFTER" || "$FENIX_ROOT_BUILD_
   echo "::error::当前 Fenix Gradle settings / root build 文件发生变化，拒绝继续"
   exit 1
 fi
-if [[ -n "$(git -C "$ROOT" status --porcelain -- mobile/android/geckoview mobile/android/android-components)" ]]; then
-  echo "::error::GeckoView 或 Android Components 工作树发生变化，拒绝继续"
+if [[ -n "$(git -C "$ROOT" status --porcelain -- mobile/android/geckoview)" ]]; then
+  echo "::error::GeckoView 工作树发生变化，拒绝继续"
+  exit 1
+fi
+
+UNEXPECTED_AC_CHANGES="$(
+  git -C "$ROOT" diff --name-only -- mobile/android/android-components |
+    while IFS= read -r changed_path; do
+      case "$changed_path" in
+        mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/BrowserToolbar.kt|mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/ActionContainer.kt|mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/NavigationBar.kt|mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/BrowserDisplayToolbar.kt|mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/ui/FullDisplayToolbar.kt|mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/ui/MinimalDisplayToolbar.kt|mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/ui/ActionButton.kt|mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/ui/SearchSelector.kt|mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/ui/TabCounter.kt|mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/ui/PopupToMenuItemsMapper.kt|mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/ui/Origin.kt)
+          ;;
+        *)
+          printf '%s\n' "$changed_path"
+          ;;
+      esac
+    done
+)"
+if [[ -n "$UNEXPECTED_AC_CHANGES" ]]; then
+  echo "::error::经典 UI 注入修改了允许范围之外的 Android Components 文件："
+  printf '%s\n' "$UNEXPECTED_AC_CHANGES"
   exit 1
 fi
 
@@ -54,10 +72,12 @@ fi
   echo "Fenix app changes applied by this mod:"
   git -C "$ROOT" diff --name-status -- mobile/android/fenix/app/src
   echo
-  echo "This compatibility-first mode preserves current Fenix application source and Android Components APIs."
+  echo "Android Components UI files restored from Firefox 148:"
+  git -C "$ROOT" diff --name-status -- mobile/android/android-components/components/compose/browser-toolbar
+  echo
+  echo "Firefox 148 browser toolbar, action/menu popups, navigation bar, homepage header/search and basic tab-list presentation components are restored. Firefox 161 tab-management state, tab security/locking, middleware, engine and feature controllers remain in place; tab-group features are disabled by the compatibility defaults. GeckoView, toolbar state/middleware, browser engine APIs, and the remaining Firefox 161 application source are preserved."
 } | tee "$ROOT/classic-ui-security-delta.txt"
 
 echo
-echo "Firefox-Android-Classic mod/148 兼容性注入完成"
+echo "Firefox-Android-Classic mod/148 经典工具栏 UI 注入完成"
 echo "Classic UI baseline: $CLASSIC_SHA"
-echo "Current Fenix app source, GeckoView and Android Components are preserved."
