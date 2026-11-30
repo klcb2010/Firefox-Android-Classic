@@ -47,6 +47,24 @@ for f in metrics.yaml pings.yaml nimbus.fml.yaml; do
   fi
 done
 
+# 161 的 glean_parser v22 新增 NO_INFO_FOR_OHTTP 检查，要求 OHTTP 指标的
+# metadata 显式声明 include_info_sections: false。148 的 metrics.yaml 没有这个
+# 字段，这里用文件级 no_lint 关闭该检查（不改动任何指标定义）。
+python3 - "$ROOT/mobile/android/fenix/app/metrics.yaml" <<'PYGLEAN'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+source = path.read_text(encoding="utf-8")
+old = "no_lint:\n  - CATEGORY_GENERIC\n"
+if source.count(old) != 1:
+    raise SystemExit("无法定位 metrics.yaml 顶层的 no_lint 段")
+if "NO_INFO_FOR_OHTTP" not in source:
+    source = source.replace(old, old + "  - NO_INFO_FOR_OHTTP\n", 1)
+    path.write_text(source, encoding="utf-8")
+    print("  - metrics.yaml: no_lint += NO_INFO_FOR_OHTTP")
+PYGLEAN
+
 echo "== 删除当前版本独有的 Fenix 应用层文件 =="
 DELETED=0
 for p in "${CLASSIC_PATHS[@]}"; do
