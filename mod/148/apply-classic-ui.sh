@@ -1878,3 +1878,23 @@ elif "经典 UI：安全图标不显示蓝点高亮" in t:
 else:
     raise SystemExit("蓝点适配失败：锚点未命中")
 PYNODOT
+
+# ---
+# 经典 UI 主页：整个 HomepageHeader 不渲染（彻底去掉 logo/wordmark/顶部按钮行）。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/ui/Homepage.kt" <<'PYNOHDRCALL'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+old = """            HomepageHeader(
+                browsingMode = state.browsingMode,"""
+new = """            if (false) HomepageHeader( // 经典 UI：不渲染主页头部
+                browsingMode = state.browsingMode,"""
+if old in t:
+    p.write_text(t.replace(old, new, 1), encoding="utf-8")
+    print("经典 UI：主页头部调用已关闭")
+elif "经典 UI：不渲染主页头部" in t:
+    print("经典 UI：主页头部已关闭，跳过")
+else:
+    raise SystemExit("主页头部调用适配失败：锚点未命中")
+PYNOHDRCALL
