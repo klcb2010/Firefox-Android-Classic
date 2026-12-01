@@ -239,6 +239,13 @@ jobs:
             echo "::error::APK 缺少 ARM64 libmozglue.so，禁止发布。"
             exit 1
           fi
+          echo "== ICON DIAGNOSTICS =="
+          echo "-- source tree icon files --"
+          ls -l mobile/android/fenix/app/src/main/res/mipmap-mdpi/ 2>/dev/null | head -5 || echo "no mipmap-mdpi"
+          md5sum mobile/android/fenix/app/src/main/res/drawable/ic_launcher_foreground.xml 2>/dev/null || true
+          echo "-- apk icon entries --"
+          unzip -l "$APK_OUTPUT" | grep -Ei 'mipmap|ic_launcher' | head -20 || echo "NO ICON ENTRIES IN APK"
+          echo "== END =="
           cp classic-ui-security-delta.txt ../apk-output/
           find ../apk-output -maxdepth 1 -type f -print
 
