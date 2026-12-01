@@ -1695,13 +1695,11 @@ new1 = "        if (false) { // 经典 UI：不显示故事/隐私按钮"
 if t.count(old1) != 1:
     raise SystemExit("主页头部适配失败：showButtons 锚点 %d" % t.count(old1))
 t = t.replace(old1, new1, 1)
-old2 = """        if (!browsingMode.isPrivate) {
-            WordmarkAndLogo(wordmarkTextColor = wordmarkTextColor)
-        }"""
-new2 = "        // 经典 UI：不显示 WordmarkLogo。"
-if t.count(old2) != 1:
-    raise SystemExit("主页头部适配失败：Logo 锚点 %d" % t.count(old2))
-t = t.replace(old2, new2, 1)
+import re as _re
+logo_pat = _re.compile(r"\n[ \t]*WordmarkAndLogo\([^)]*\)")
+if not logo_pat.search(t):
+    raise SystemExit("主页头部适配失败：Logo 锚点未命中")
+t = logo_pat.sub("\n            // 经典 UI：不显示 WordmarkLogo。", t, count=1)
 p.write_text(t, encoding="utf-8")
 print("经典 UI：主页头部已精简")
 PYNOHDR
