@@ -1953,3 +1953,21 @@ else
   echo "::error::$raise_msg"
   exit 1
 fi
+
+# ---
+# 经典 UI：launcher 背景改为 Nightly 的深紫 #220033。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/res/values/colors.xml" <<'PYICONBG'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+old = '<color name="ic_launcher_background">#FDFDFD</color>'
+new = '<color name="ic_launcher_background">#220033</color>'
+if old in t:
+    p.write_text(t.replace(old, new, 1), encoding="utf-8")
+    print("经典 UI：图标背景已改为深紫 #220033")
+elif new in t:
+    print("经典 UI：图标背景已深紫，跳过")
+else:
+    raise SystemExit("图标背景适配失败：锚点未命中")
+PYICONBG
