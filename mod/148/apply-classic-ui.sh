@@ -1991,3 +1991,26 @@ for p in sorted(d.glob("ic_launcher*.xml")):
         n += 1
 print("经典 UI：%d 个图标变体已统一为紫色" % n)
 PYALLICON
+
+# ---
+# 诊断：应用名加后缀，图标换成纯紫色块，用于确认构建链路是否生效。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/res/values/static_strings.xml" <<'PYAPPNAME'
+import sys, pathlib, re
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+if "Firefox C" in t:
+    print("经典 UI：诊断应用名已存在，跳过")
+    raise SystemExit(0)
+new, n = re.subn(r'<string name="app_name">[^<]*</string>', '<string name="app_name">Firefox C</string>', t, count=1)
+if n:
+    p.write_text(new, encoding="utf-8")
+    print("经典 UI：诊断应用名已设置")
+else:
+    raise SystemExit("诊断应用名适配失败：锚点未命中")
+PYAPPNAME
+
+if [[ -f "$MOD_ICON_DIR/purple_test.xml" ]]; then
+  cp "$MOD_ICON_DIR/purple_test.xml" "$CLASSIC_DRAWABLE/ic_launcher_foreground.xml"
+  echo "经典 UI：诊断用纯紫图标已应用"
+fi
