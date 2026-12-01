@@ -700,3 +700,30 @@ elif new in t:
 else:
     raise SystemExit("底部导航栏适配失败：渲染条件锚点未命中")
 PYNONAVBAR
+
+# ---
+# 经典 UI：菜单宽度按 148 收窄到屏宽的 60%（161 原逻辑取 640dp，手机上等于全宽）。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuFragment.kt" <<'PYMENUW'
+import re, sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+pat = re.compile(r"    private fun calculateMenuSheetWidth\(\): Int \{.*?\n    \}\n", re.DOTALL)
+new_fn = """    private fun calculateMenuSheetWidth(): Int {
+        // 经典 UI：菜单宽度收窄到屏宽的 60%，接近 148 的窄卡片。
+        val screenWidthPx =
+            requireContext().resources.configuration.screenWidthDp.dpToPx(resources.displayMetrics)
+        return (screenWidthPx * CLASSIC_MENU_WIDTH_RATIO).toInt()
+    }
+"""
+matches = list(pat.finditer(t))
+if len(matches) == 1 and "CLASSIC_MENU_WIDTH_RATIO" not in t:
+    t = t[:matches[0].start()] + new_fn + t[matches[0].end():]
+    t = t.rstrip("\n") + "\n\n/** 经典 UI 菜单宽度占屏宽的比例。 */\nprivate const val CLASSIC_MENU_WIDTH_RATIO = 0.60f\n"
+    p.write_text(t, encoding="utf-8")
+    print("经典 UI：菜单宽度已收窄到屏宽 60%")
+elif "CLASSIC_MENU_WIDTH_RATIO" in t:
+    print("经典 UI：菜单宽度已收窄，跳过")
+else:
+    raise SystemExit("菜单宽度适配失败：calculateMenuSheetWidth 匹配数 %d" % len(matches))
+PYMENUW
