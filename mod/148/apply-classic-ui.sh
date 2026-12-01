@@ -1256,3 +1256,72 @@ if old not in t:
 p.write_text(t.replace(old, new, 1), encoding="utf-8")
 print("经典 UI：导航行背景已去掉")
 PYNAVNOBG
+
+# ---
+# 经典 UI：从「更多」子菜单里删除 翻译页面 / 反馈网站问题 / 添加到主屏幕 / 在应用中打开 / 打印。
+# （这一版菜单由 MenuDialogFragment + MoreSettingsSubmenu 渲染，改配置不生效。）
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MoreSettingsSubmenu.kt" <<'PYDELMORE'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+if "经典 UI：更多子菜单已精简" in t:
+    print("经典 UI：更多子菜单已精简，跳过")
+    raise SystemExit(0)
+blocks = [
+"""        TranslationMenuItem(
+            translationInfo = translationInfo,
+            isReaderViewActive = isReaderViewActive,
+        )
+""",
+"""        WebCompatReporterMenuItem(
+            isWebCompatEnabled = isWebCompatEnabled,
+            onWebCompatReporterClick = onWebCompatReporterClick,
+        )
+""",
+"""        AddToHomeScreenMenuItem(
+            isAddToHomeScreenSupported = isAddToHomeScreenSupported,
+            isInstallable = isInstallable,
+            onAddToHomeScreenMenuClick = onAddToHomeScreenMenuClick,
+        )
+""",
+"""        OpenInAppMenuItem(
+            hasExternalApp = hasExternalApp,
+            externalAppName = externalAppName,
+            isOpenInAppMenuHighlighted = isOpenInAppMenuHighlighted,
+            onOpenInAppMenuClick = onOpenInAppMenuClick,
+        )
+""",
+"""        PrintMenuItem(
+            isAndroidAutomotiveAvailable = isAndroidAutomotiveAvailable,
+            onPrintMenuClick = onPrintMenuClick,
+        )
+""",
+]
+missing = [b.split("\n")[0].strip() for b in blocks if b not in t]
+if missing:
+    raise SystemExit("更多子菜单适配失败，未匹配：%s" % ", ".join(missing))
+for b in blocks:
+    t = t.replace(b, "", 1)
+p.write_text(t, encoding="utf-8")
+print("经典 UI：更多子菜单已精简（%d 项）" % len(blocks))
+PYDELMORE
+
+# ---
+# 经典 UI：菜单顶边再下移，平齐搜索栏底部。
+# ---
+python3 - "$ROOT" <<'PYOFFSET2'
+import sys, pathlib
+root = sys.argv[1]
+for name in ["MenuFragment.kt", "MenuDialogFragment.kt"]:
+    p = pathlib.Path(root + "/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/" + name)
+    if not p.exists():
+        continue
+    t = p.read_text(encoding="utf-8")
+    old = "expandedOffset = (72 * resources.displayMetrics.density).toInt()"
+    if old in t:
+        p.write_text(t.replace(old, "expandedOffset = (112 * resources.displayMetrics.density).toInt()", 1), encoding="utf-8")
+        print("经典 UI：%s 菜单下移到搜索栏底部" % name)
+    else:
+        print("经典 UI：%s 偏移未命中，跳过" % name)
+PYOFFSET2
