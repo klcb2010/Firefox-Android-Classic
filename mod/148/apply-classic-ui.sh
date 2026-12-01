@@ -2016,3 +2016,22 @@ if [[ -f "$MOD_ICON_DIR/purple_test.xml" ]]; then
   cp "$MOD_ICON_DIR/purple_test.xml" "$CLASSIC_DRAWABLE/ic_launcher_foreground.xml"
   echo "经典 UI：诊断用纯紫图标已应用"
 fi
+
+# ---
+# 诊断：Manifest 图标直接指向新的 vector（绕开 adaptive icon 引用链）。
+# ---
+cp "$MOD_ICON_DIR/classic_icon.xml" "$CLASSIC_DRAWABLE/classic_icon.xml" 2>/dev/null || true
+python3 - "$ROOT/mobile/android/fenix/app/src/main/AndroidManifest.xml" <<'PYMANICON'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+if '"@drawable/classic_icon"' in t:
+    print("经典 UI：诊断图标已指向 classic_icon，跳过")
+    raise SystemExit(0)
+t2 = t.replace('android:icon="@mipmap/ic_launcher"', 'android:icon="@drawable/classic_icon"', 1)
+t2 = t2.replace('android:roundIcon="@mipmap/ic_launcher_round"', 'android:roundIcon="@drawable/classic_icon"', 1)
+if t2 == t:
+    raise SystemExit("诊断图标适配失败：manifest 锚点未命中")
+p.write_text(t2, encoding="utf-8")
+print("经典 UI：诊断图标已改为 classic_icon")
+PYMANICON
