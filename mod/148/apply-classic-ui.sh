@@ -1029,3 +1029,64 @@ if "import androidx.compose.foundation.layout.Column\n" not in t:
 p.write_text(t, encoding="utf-8")
 print("经典 UI：库入口已改为纵向列表")
 PYLIBLIST
+
+# ---
+# 经典 UI：菜单贴顶展开（fitToContents=false + expandedOffset=0 + 全屏 maxHeight）。
+# ---
+for CLASSIC_MENU_FILE in \
+  "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuFragment.kt" \
+  "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuDialogFragment.kt"
+do
+python3 - "$CLASSIC_MENU_FILE" <<'PYTOPSHEET'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+if not p.exists():
+    raise SystemExit(0)
+t = p.read_text(encoding="utf-8")
+if "经典 UI：菜单贴顶展开" in t:
+    print("经典 UI：%s 已贴顶，跳过" % p.name)
+    raise SystemExit(0)
+old = """                            maxWidth = calculateMenuSheetWidth()
+                            peekHeight = resources.displayMetrics.heightPixels
+                            maxHeight = calculateMenuSheetHeight()"""
+new = """                            // 经典 UI：菜单贴顶展开。
+                            maxWidth = calculateMenuSheetWidth()
+                            peekHeight = resources.displayMetrics.heightPixels
+                            maxHeight = resources.displayMetrics.heightPixels
+                            fitToContents = false
+                            expandedOffset = 0"""
+if old in t:
+    t = t.replace(old, new, 1)
+elif """            maxWidth = calculateMenuSheetWidth()
+            maxHeight = calculateMenuSheetHeight()""" in t:
+    t = t.replace("""            maxWidth = calculateMenuSheetWidth()
+            maxHeight = calculateMenuSheetHeight()""",
+"""            // 经典 UI：菜单贴顶展开。
+            maxWidth = calculateMenuSheetWidth()
+            maxHeight = resources.displayMetrics.heightPixels
+            fitToContents = false
+            expandedOffset = 0""", 1)
+else:
+    raise SystemExit("%s：贴顶锚点未命中" % p.name)
+p.write_text(t, encoding="utf-8")
+print("经典 UI：%s 已贴顶" % p.name)
+PYTOPSHEET
+done
+
+# ---
+# 经典 UI：去掉菜单顶部的拖拽横条。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuFragment.kt" <<'PYNOHANDLE'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+if "visible = false," in t and "MenuHandleState(" in t:
+    print("经典 UI：菜单横条已隐藏，跳过")
+    raise SystemExit(0)
+old = "                            useDarkBackground = isHeaderDark,"
+new = "                            useDarkBackground = isHeaderDark,\n                            visible = false,"
+if t.count(old) != 1:
+    raise SystemExit("菜单横条适配失败：锚点匹配 %d 次" % t.count(old))
+p.write_text(t.replace(old, new, 1), encoding="utf-8")
+print("经典 UI：菜单横条已隐藏")
+PYNOHANDLE
