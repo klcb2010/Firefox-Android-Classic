@@ -1053,7 +1053,7 @@ new = """                            // 经典 UI：菜单贴顶展开。
                             maxWidth = calculateMenuSheetWidth()
                             peekHeight = resources.displayMetrics.heightPixels
                             maxHeight = resources.displayMetrics.heightPixels
-                            fitToContents = false
+                            setFitToContents(false)
                             expandedOffset = 0"""
 if old in t:
     t = t.replace(old, new, 1)
@@ -1064,7 +1064,7 @@ elif """            maxWidth = calculateMenuSheetWidth()
 """            // 经典 UI：菜单贴顶展开。
             maxWidth = calculateMenuSheetWidth()
             maxHeight = resources.displayMetrics.heightPixels
-            fitToContents = false
+            setFitToContents(false)
             expandedOffset = 0""", 1)
 else:
     raise SystemExit("%s：贴顶锚点未命中" % p.name)
