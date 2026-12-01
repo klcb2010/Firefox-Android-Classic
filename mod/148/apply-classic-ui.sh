@@ -2035,3 +2035,27 @@ if t2 == t:
 p.write_text(t2, encoding="utf-8")
 print("经典 UI：诊断图标已改为 classic_icon")
 PYMANICON
+
+# ---
+# 诊断：改用 PNG 位图图标（删除 adaptive icon XML），彻底绕开资源引用链。
+# ---
+CLASSIC_RES="$ROOT/mobile/android/fenix/app/src/main/res"
+for dpi in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+  if [[ -f "$MOD_ICON_DIR/mipmap/ic_launcher_$dpi.png" ]]; then
+    mkdir -p "$CLASSIC_RES/mipmap-$dpi"
+    cp "$MOD_ICON_DIR/mipmap/ic_launcher_$dpi.png" "$CLASSIC_RES/mipmap-$dpi/ic_launcher.png"
+    cp "$MOD_ICON_DIR/mipmap/ic_launcher_$dpi.png" "$CLASSIC_RES/mipmap-$dpi/ic_launcher_round.png"
+  fi
+done
+rm -f "$CLASSIC_RES/mipmap-anydpi/ic_launcher.xml" "$CLASSIC_RES/mipmap-anydpi/ic_launcher_round.xml"
+python3 - "$ROOT/mobile/android/fenix/app/src/main/AndroidManifest.xml" <<'PYMANBACK'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+t2 = t.replace('android:icon="@drawable/classic_icon"', 'android:icon="@mipmap/ic_launcher"', 1)
+t2 = t2.replace('android:roundIcon="@drawable/classic_icon"', 'android:roundIcon="@mipmap/ic_launcher_round"', 1)
+if t2 != t:
+    p.write_text(t2, encoding="utf-8")
+print("经典 UI：Manifest 图标已指回 mipmap PNG")
+PYMANBACK
+echo "经典 UI：PNG 图标已部署，adaptive icon XML 已移除"
