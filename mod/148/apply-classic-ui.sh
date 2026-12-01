@@ -1136,3 +1136,123 @@ elif "不显示已安装扩展数量计数" in t:
 else:
     raise SystemExit("扩展计数适配失败：count 锚点未命中")
 PYEXTCOUNT
+
+# ---
+# 经典 UI：菜单顶部不高于搜索栏（展开时留出工具栏高度）。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuFragment.kt" \
+         "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuDialogFragment.kt" <<'PYOFFSET'
+import sys, pathlib
+for path in sys.argv[1:]:
+    p = pathlib.Path(path)
+    if not p.exists():
+        continue
+    t = p.read_text(encoding="utf-8")
+    if "经典 UI：菜单不高于搜索栏" in t:
+        print("经典 UI：%s 已是工具栏下沿，跳过" % p.name)
+        continue
+    changed = False
+    for old, indent in [
+        ("                            expandedOffset = 0", "                            "),
+        ("            expandedOffset = 0", "            "),
+    ]:
+        if old in t:
+            t = t.replace(
+                old,
+                indent + "// 经典 UI：菜单不高于搜索栏。\n" +
+                indent + "expandedOffset = (72 * resources.displayMetrics.density).toInt()",
+                1,
+            )
+            changed = True
+            break
+    if not changed:
+        raise SystemExit("%s：expandedOffset 锚点未命中" % p.name)
+    p.write_text(t, encoding="utf-8")
+    print("经典 UI：%s 菜单已不高于搜索栏" % p.name)
+PYOFFSET
+
+# ---
+# 经典 UI：旧版菜单也隐藏顶部横条。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuDialogFragment.kt" <<'PYNOHANDLE2'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+old = """                                args.accesspoint == MenuAccessPoint.Browser,
+                    ),"""
+new = """                                args.accesspoint == MenuAccessPoint.Browser,
+                        visible = false,
+                    ),"""
+if "visible = false,\n                    )," in t:
+    print("经典 UI：旧版菜单横条已隐藏，跳过")
+elif old in t:
+    p.write_text(t.replace(old, new, 1), encoding="utf-8")
+    print("经典 UI：旧版菜单横条已隐藏")
+else:
+    raise SystemExit("旧版菜单横条适配失败：锚点未命中")
+PYNOHANDLE2
+
+# ---
+# 经典 UI：去掉「翻译页面 / 反馈网站问题 / 在应用中打开 / 添加到主屏幕 / 打印」。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/configuration/BrowserMenuConfiguration.kt" <<'PYDELITEMS'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+old = """                            More(
+                                listOf(
+                                    Translate,
+                                    SummarizePage,
+                                    MoveToNormalTabs,
+                                    ReportBrokenSite,
+                                    Shortcut,
+                                    AddToHomeScreen,
+                                    SaveToCollection,
+                                    OpenInApp,
+                                    SaveAsPdf,
+                                    Print,
+                                )
+                            ),"""
+new = """                            More(
+                                listOf(
+                                    SummarizePage,
+                                    MoveToNormalTabs,
+                                    Shortcut,
+                                    SaveToCollection,
+                                    SaveAsPdf,
+                                )
+                            ),"""
+if old in t:
+    p.write_text(t.replace(old, new, 1), encoding="utf-8")
+    print("经典 UI：已移除 5 个菜单项")
+elif "SaveAsPdf,\n                                )\n                            )," in t and "Translate," not in t.split("More(")[1][:300]:
+    print("经典 UI：菜单项已移除，跳过")
+else:
+    raise SystemExit("菜单项删除失败：More 列表锚点未命中")
+PYDELITEMS
+
+# ---
+# 经典 UI：前进/后退/分享/刷新 那一行去掉自身背景，统一用菜单大背景。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MenuNavigation.kt" <<'PYNAVNOBG'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+if "经典 UI：导航行去背景" in t:
+    print("经典 UI：导航行背景已处理，跳过")
+    raise SystemExit(0)
+old = """                .background(
+                    color =
+                        if (isExtensionsExpanded || isMoreMenuExpanded) {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        } else {
+                            MaterialTheme.colorScheme.surface
+                        }
+                )"""
+new = """                // 经典 UI：导航行去背景
+                .background(color = Color.Transparent)"""
+if old not in t:
+    raise SystemExit("导航行背景适配失败：锚点未命中")
+p.write_text(t.replace(old, new, 1), encoding="utf-8")
+print("经典 UI：导航行背景已去掉")
+PYNAVNOBG
