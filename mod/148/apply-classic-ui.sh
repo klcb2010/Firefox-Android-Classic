@@ -1745,3 +1745,26 @@ elif new in t:
 else:
     raise SystemExit("快捷方式上限适配失败：锚点未命中")
 PYTSCNT
+
+# ---
+# 经典 UI 主页：快捷方式默认展开显示全部，并且不显示「添加快捷方式」占位。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/topsites/TopSites.kt" <<'PYTSOPEN'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+if "经典 UI：快捷方式默认展开" in t:
+    print("经典 UI：快捷方式展开状态已处理，跳过")
+    raise SystemExit(0)
+old1 = "    var isExpanded by remember { mutableStateOf(false) }"
+new1 = "    // 经典 UI：快捷方式默认展开\n    var isExpanded by remember { mutableStateOf(true) }"
+if t.count(old1) != 1:
+    raise SystemExit("快捷方式适配失败：isExpanded 锚点 %d" % t.count(old1))
+t = t.replace(old1, new1, 1)
+old2 = "                showAddShortcut = isExpanded || topSites.size < collapsedCount,"
+new2 = "                showAddShortcut = false, // 经典 UI：不显示添加快捷方式"
+if t.count(old2) == 1:
+    t = t.replace(old2, new2, 1)
+p.write_text(t, encoding="utf-8")
+print("经典 UI：快捷方式默认展开")
+PYTSOPEN
