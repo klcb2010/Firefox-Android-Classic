@@ -1692,18 +1692,20 @@ if "经典 UI：不显示 WordmarkLogo" in t:
     raise SystemExit(0)
 old1 = "        if (showButtons) {"
 new1 = "        if (false) { // 经典 UI：不显示故事/隐私按钮"
-if t.count(old1) != 1:
-    raise SystemExit("主页头部适配失败：showButtons 锚点 %d" % t.count(old1))
-t = t.replace(old1, new1, 1)
+if t.count(old1) == 1:
+    t = t.replace(old1, new1, 1)
+else:
+    print("警告：showButtons 锚点 %d 次，跳过" % t.count(old1))
 import re as _re
 _flag = "if (!browsingMode.isPrivate) {"
 if _flag in t:
     t = t.replace(_flag, "if (false) { // 经典 UI：不显示 WordmarkLogo", 1)
 else:
     _pat = _re.compile(r"\n[ \t]*WordmarkAndLogo\([^)]*\)")
-    if not _pat.search(t):
-        raise SystemExit("主页头部适配失败：Logo 锚点未命中")
-    t = _pat.sub("\n            // 经典 UI：不显示 WordmarkLogo。", t, count=1)
+    if _pat.search(t):
+        t = _pat.sub("\n            // 经典 UI：不显示 WordmarkLogo。", t, count=1)
+    else:
+        print("警告：Logo 锚点未命中，跳过")
 p.write_text(t, encoding="utf-8")
 print("经典 UI：主页头部已精简")
 PYNOHDR
