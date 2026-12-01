@@ -1934,3 +1934,22 @@ for p in files:
         changed += 1
 print("经典 UI：%d 个图标已改为紫色渐变（共 %d 个候选）" % (changed, len(files)))
 PYPURPLE
+
+# ---
+# 经典 UI：直接使用 Nightly 的紫色 launcher 图标（完整矢量，12 层渐变）。
+# ---
+MOD_ICON_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/icon"
+CLASSIC_DRAWABLE="$ROOT/mobile/android/fenix/app/src/main/res/drawable"
+if [[ -f "$MOD_ICON_DIR/ic_launcher_foreground.xml" ]]; then
+  cp "$MOD_ICON_DIR/ic_launcher_foreground.xml" "$CLASSIC_DRAWABLE/ic_launcher_foreground.xml"
+  for variant in cool cuddling flaming minimal momo pixelated pride retro_2004; do
+    if [[ -f "$CLASSIC_DRAWABLE/ic_launcher_foreground_$variant.xml" ]]; then
+      cp "$MOD_ICON_DIR/ic_launcher_foreground.xml" "$CLASSIC_DRAWABLE/ic_launcher_foreground_$variant.xml"
+    fi
+  done
+  echo "经典 UI：已应用 Nightly 紫色图标"
+else
+  raise_msg="图标文件缺失：$MOD_ICON_DIR/ic_launcher_foreground.xml"
+  echo "::error::$raise_msg"
+  exit 1
+fi
