@@ -1386,3 +1386,24 @@ elif "经典 UI：忽略自定义菜单布局" in t:
 else:
     raise SystemExit("菜单分组适配失败：customizationInfo 锚点未命中")
 PYNOCTM
+
+# ---
+# 经典 UI：退出分组无条件渲染（不再受 showQuitMenu 开关影响）。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MainMenu.kt" <<'PYQUITALWAYS'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+old = """        if (showQuitMenu) {
+            QuitMenuGroup(onQuitMenuClick = onQuitMenuClick)
+        }"""
+new = """        // 经典 UI：退出入口始终显示。
+        QuitMenuGroup(onQuitMenuClick = onQuitMenuClick)"""
+if old in t:
+    p.write_text(t.replace(old, new, 1), encoding="utf-8")
+    print("经典 UI：退出分组改为无条件渲染")
+elif "经典 UI：退出入口始终显示" in t:
+    print("经典 UI：退出已无条件渲染，跳过")
+else:
+    raise SystemExit("退出分组适配失败：锚点未命中")
+PYQUITALWAYS
