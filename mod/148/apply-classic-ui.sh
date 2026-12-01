@@ -2002,7 +2002,9 @@ t = p.read_text(encoding="utf-8")
 if "Firefox C" in t:
     print("经典 UI：诊断应用名已存在，跳过")
     raise SystemExit(0)
-new, n = re.subn(r'<string name="app_name">[^<]*</string>', '<string name="app_name">Firefox C</string>', t, count=1)
+new, n = re.subn(r'<string name="app_name"[^>]*>[^<]*</string>', '<string name="app_name" translatable="false">Firefox C</string>', t, count=1)
+new, n2 = re.subn(r'<string name="app_name_firefox"[^>]*>[^<]*</string>', '<string name="app_name_firefox" tools:ignore="BrandUsage">Firefox C</string>', new, count=1)
+n = n + n2
 if n:
     p.write_text(new, encoding="utf-8")
     print("经典 UI：诊断应用名已设置")
