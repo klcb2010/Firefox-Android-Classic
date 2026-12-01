@@ -1938,7 +1938,7 @@ PYPURPLE
 # ---
 # 经典 UI：直接使用 Nightly 的紫色 launcher 图标（完整矢量，12 层渐变）。
 # ---
-MOD_ICON_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/icon"
+MOD_ICON_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../icon" && pwd)"
 CLASSIC_DRAWABLE="$ROOT/mobile/android/fenix/app/src/main/res/drawable"
 if [[ -f "$MOD_ICON_DIR/ic_launcher_foreground.xml" ]]; then
   cp "$MOD_ICON_DIR/ic_launcher_foreground.xml" "$CLASSIC_DRAWABLE/ic_launcher_foreground.xml"
