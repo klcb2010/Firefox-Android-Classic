@@ -1438,7 +1438,7 @@ if "经典 UI：标签页菜单只保留关闭全部" in t:
 start = t.find("    return when {\n        selectedPage == Page.NormalTabs && normalTabCount == 0 ->")
 if start < 0:
     raise SystemExit("标签页菜单适配失败：return when 锚点未命中")
-end_marker = "\n    }\n}\n\nprivate class TabManagerFloatingToolbarParameterProvider"
+end_marker = "\n}\n\nprivate class TabManagerFloatingToolbarParameterProvider"
 end = t.find(end_marker, start)
 if end < 0:
     raise SystemExit("标签页菜单适配失败：结束锚点未命中")
@@ -1447,3 +1447,205 @@ t = t[:start] + replacement + t[end:]
 p.write_text(t, encoding="utf-8")
 print("经典 UI：标签页菜单只保留关闭全部")
 PYTABMENU
+
+# ---
+# 经典 UI：标签页工具栏去掉搜索图标与底部三点菜单（菜单改到顶部）。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/ui/fab/TabManagerFloatingToolbar.kt" <<'PYFABTRIM'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+if "经典 UI：底部工具栏已精简" in t:
+    print("经典 UI：底部工具栏已精简，跳过")
+    raise SystemExit(0)
+search_block = """            if (state.searchIconVisible) {
+                IconButton(
+                    onClick = onSearchClicked,
+                    contentDescription = stringResource(id = R.string.tab_manager_open_tab_search),
+                    modifier = Modifier.testTag(TabsTrayTestTag.TAB_SEARCH_ICON),
+                    enabled = state.searchIconEnabled,
+                ) {
+                    Icon(
+                        painter = painterResource(iconsR.drawable.mozac_ic_search_24),
+                        contentDescription = null,
+                    )
+                }
+            }
+
+"""
+menu_block = """            IconButton(
+                onClick = {
+                    onMenuShown()
+                    showBottomAppBarMenu = true
+                },
+                contentDescription = stringResource(id = R.string.open_tabs_menu),
+                modifier = Modifier.testTag(TabsTrayTestTag.THREE_DOT_BUTTON),
+            ) {
+                Icon(
+                    painter = painterResource(iconsR.drawable.mozac_ic_more_vertical_round_24),
+                    contentDescription = null,
+                )
+
+                DropdownMenu(
+                    menuItems = menuItems,
+                    expanded = showBottomAppBarMenu,
+                    onDismissRequest = { showBottomAppBarMenu = false },
+                )
+            }
+"""
+if search_block not in t:
+    raise SystemExit("底部工具栏适配失败：搜索图标锚点未命中")
+if menu_block not in t:
+    raise SystemExit("底部工具栏适配失败：菜单按钮锚点未命中")
+t = t.replace(search_block, "            // 经典 UI：底部工具栏已精简（搜索与菜单移到顶部）。\n", 1)
+t = t.replace(menu_block, "", 1)
+p.write_text(t, encoding="utf-8")
+print("经典 UI：底部工具栏已精简")
+PYFABTRIM
+
+# ---
+# 经典 UI：顶部加三点菜单（仅「关闭所有标签页」）。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/ui/banner/TabsTrayBanner.kt" <<'PYTOPMENU'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+if "经典 UI：顶部三点菜单" in t:
+    print("经典 UI：顶部菜单已存在，跳过")
+    raise SystemExit(0)
+
+# 1) TabsTrayBanner 增加参数
+old_sig = """    onTabAutoCloseBannerShown: () -> Unit,
+) {
+    val isInMultiSelectMode by"""
+new_sig = """    onTabAutoCloseBannerShown: () -> Unit,
+    onCloseAllTabsClick: () -> Unit = {},
+) {
+    val isInMultiSelectMode by"""
+if t.count(old_sig) != 1:
+    raise SystemExit("顶部菜单适配失败：TabsTrayBanner 签名锚点 %d" % t.count(old_sig))
+t = t.replace(old_sig, new_sig, 1)
+
+# 2) 传给 TabPageBanner
+old_call = """                onTabPageIndicatorClicked = onTabPageIndicatorClicked,
+                hasTabDataLoaded = state.hasTabDataLoaded,
+            )"""
+new_call = """                onTabPageIndicatorClicked = onTabPageIndicatorClicked,
+                hasTabDataLoaded = state.hasTabDataLoaded,
+                onCloseAllTabsClick = onCloseAllTabsClick,
+            )"""
+if t.count(old_call) != 1:
+    raise SystemExit("顶部菜单适配失败：TabPageBanner 调用锚点 %d" % t.count(old_call))
+t = t.replace(old_call, new_call, 1)
+
+# 3) TabPageBanner 增加参数
+old_pb = """    hasTabDataLoaded: Boolean,
+    onTabPageIndicatorClicked: (Page) -> Unit,
+) {
+    val selectedTabIndex ="""
+new_pb = """    hasTabDataLoaded: Boolean,
+    onTabPageIndicatorClicked: (Page) -> Unit,
+    onCloseAllTabsClick: () -> Unit = {},
+) {
+    val selectedTabIndex ="""
+if t.count(old_pb) != 1:
+    raise SystemExit("顶部菜单适配失败：TabPageBanner 签名锚点 %d" % t.count(old_pb))
+t = t.replace(old_pb, new_pb, 1)
+
+# 4) 传给 TabPageBannerTabs
+old_tabs = """                onTabPageIndicatorClicked = onTabPageIndicatorClicked,
+                hasTabDataLoaded = hasTabDataLoaded,
+            )"""
+new_tabs = """                onTabPageIndicatorClicked = onTabPageIndicatorClicked,
+                hasTabDataLoaded = hasTabDataLoaded,
+                onCloseAllTabsClick = onCloseAllTabsClick,
+            )"""
+if t.count(old_tabs) != 1:
+    raise SystemExit("顶部菜单适配失败：TabPageBannerTabs 调用锚点 %d" % t.count(old_tabs))
+t = t.replace(old_tabs, new_tabs, 1)
+
+# 5) TabPageBannerTabs 增加参数
+old_tbt = """    hasTabDataLoaded: Boolean,
+    onTabPageIndicatorClicked: (Page) -> Unit,
+) {
+    val privateTabDescription ="""
+new_tbt = """    hasTabDataLoaded: Boolean,
+    onTabPageIndicatorClicked: (Page) -> Unit,
+    onCloseAllTabsClick: () -> Unit = {},
+) {
+    val privateTabDescription ="""
+if t.count(old_tbt) != 1:
+    raise SystemExit("顶部菜单适配失败：TabPageBannerTabs 签名锚点 %d" % t.count(old_tbt))
+t = t.replace(old_tbt, new_tbt, 1)
+
+# 6) 在普通标签计数之后插入三点菜单
+old_counter = """        TabCounter(
+            tabCount = normalTabCount,
+            showTabCount = hasTabDataLoaded,
+        )
+    }
+"""
+new_counter = """        TabCounter(
+            tabCount = normalTabCount,
+            showTabCount = hasTabDataLoaded,
+        )
+    }
+
+    // 经典 UI：顶部三点菜单（仅保留关闭所有标签页）。
+    var showClassicTabsMenu by remember { mutableStateOf(false) }
+    BannerTab(
+        selected = false,
+        testTag = "TABS_TRAY_TOP_MENU",
+        contentDescription = stringResource(R.string.open_tabs_menu),
+        onClick = { showClassicTabsMenu = true },
+    ) {
+        Box {
+            Icon(
+                painter = painterResource(iconsR.drawable.mozac_ic_more_vertical_round_24),
+                contentDescription = null,
+            )
+            DropdownMenu(
+                menuItems =
+                    listOf(
+                        MenuItem.IconItem(
+                            text = Text.Resource(R.string.tab_tray_menu_item_close),
+                            drawableRes = iconsR.drawable.mozac_ic_delete_24,
+                            onClick = onCloseAllTabsClick,
+                            level = MenuItem.FixedItem.Level.Critical,
+                        )
+                    ),
+                expanded = showClassicTabsMenu,
+                onDismissRequest = { showClassicTabsMenu = false },
+            )
+        }
+    }
+"""
+if t.count(old_counter) != 1:
+    raise SystemExit("顶部菜单适配失败：TabCounter 锚点 %d" % t.count(old_counter))
+t = t.replace(old_counter, new_counter, 1)
+p.write_text(t, encoding="utf-8")
+print("经典 UI：顶部三点菜单已加入")
+PYTOPMENU
+
+# ---
+# 经典 UI：把「关闭所有标签页」回调接到顶部菜单。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/ui/tabstray/TabsTray.kt" <<'PYWIRE'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+old = """                onTabAutoCloseBannerShown = onTabAutoCloseBannerShown,
+            )
+        },"""
+new = """                onTabAutoCloseBannerShown = onTabAutoCloseBannerShown,
+                onCloseAllTabsClick = onDeleteAllTabsClick,
+            )
+        },"""
+if old in t:
+    p.write_text(t.replace(old, new, 1), encoding="utf-8")
+    print("经典 UI：顶部菜单已接到关闭全部")
+elif "onCloseAllTabsClick = onDeleteAllTabsClick" in t:
+    print("经典 UI：已接线，跳过")
+else:
+    raise SystemExit("顶部菜单接线失败：锚点未命中")
+PYWIRE
