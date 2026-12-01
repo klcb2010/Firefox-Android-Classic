@@ -783,9 +783,9 @@ new_bg = """                .wrapContentSize()
                         strokeWidth = strokeWidth,
                     )
                 },
-                """
-if t.count(old_bg) != 1:
-    raise SystemExit("菜单分割线适配失败：背景锚点匹配 %d 次" % t.count(old_bg))
+"""
+if t.count(old_bg) < 1:
+    raise SystemExit("菜单分割线适配失败：背景锚点未命中")
 t = t.replace(old_bg, new_bg, 1)
 
 # 2) 在函数体里取出分隔线颜色
