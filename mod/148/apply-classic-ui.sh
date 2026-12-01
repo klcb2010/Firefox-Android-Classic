@@ -1326,30 +1326,6 @@ for name in ["MenuFragment.kt", "MenuDialogFragment.kt"]:
         print("经典 UI：%s 偏移未命中，跳过" % name)
 PYOFFSET2
 
-# ---
-# 经典 UI：扩展行不显示扩展名描述（去掉「Dark Reader, Ghostery…」）。
-# ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuDialogFragment.kt" <<'PYEXTDESC'
-import sys, pathlib
-p = pathlib.Path(sys.argv[1])
-t = p.read_text(encoding="utf-8")
-old = """                val extensionsMenuItemDescription =
-                    getExtensionsMenuItemDescription(
-                        isExtensionsProcessDisabled = isExtensionsProcessDisabled,
-                        isAllWebExtensionsDisabled = isAllWebExtensionsDisabled,
-                        availableAddons = availableAddons,
-                        browserWebExtensionMenuItems = browserWebExtensionMenuItem,
-                    )"""
-new = """                // 经典 UI：扩展行不显示扩展名描述。
-                val extensionsMenuItemDescription: String? = null"""
-if old in t:
-    p.write_text(t.replace(old, new, 1), encoding="utf-8")
-    print("经典 UI：扩展描述已隐藏")
-elif "经典 UI：扩展行不显示扩展名描述" in t:
-    print("经典 UI：扩展描述已隐藏，跳过")
-else:
-    raise SystemExit("扩展描述适配失败：锚点未命中")
-PYEXTDESC
 
 # ---
 # 经典 UI：恢复「退出 Firefox」菜单项（161 把它绑在一个设置开关上）。
@@ -1649,3 +1625,57 @@ elif "onCloseAllTabsClick = onDeleteAllTabsClick" in t:
 else:
     raise SystemExit("顶部菜单接线失败：锚点未命中")
 PYWIRE
+
+# ---
+# 经典 UI：扩展行只隐藏描述文字，保留箭头与展开/收起行为。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/ExtensionsMenuItem.kt" <<'PYEXTDESC2'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+old = "            description = pendingExtensionUpdatesDescription ?: extensionsMenuItemDescription,"
+new = "            // 经典 UI：不显示扩展名描述文字，但仍保留箭头与展开逻辑。\n            description = pendingExtensionUpdatesDescription,"
+if old in t:
+    p.write_text(t.replace(old, new, 1), encoding="utf-8")
+    print("经典 UI：扩展描述文字已隐藏（箭头保留）")
+elif "经典 UI：不显示扩展名描述文字" in t:
+    print("经典 UI：已处理，跳过")
+else:
+    raise SystemExit("扩展描述适配失败：锚点未命中")
+PYEXTDESC2
+
+# ---
+# 经典 UI：删掉标签页界面左下角残留的空卡片。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/ui/fab/TabManagerFloatingToolbar.kt" <<'PYNOCARD'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+old = """    Card(
+        modifier = Modifier.height(56.dp),
+        shape = CircleShape,
+        colors =
+            CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+            ),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 6.dp),
+    ) {
+        Row(
+            modifier = Modifier.padding(all = FirefoxTheme.layout.space.static100),
+            horizontalArrangement = Arrangement.spacedBy(FirefoxTheme.layout.space.static50),
+        ) {
+            // 经典 UI：底部工具栏已精简（搜索与菜单移到顶部）。
+        }
+    }
+"""
+new = """    // 经典 UI：底部悬浮卡片已移除（搜索与菜单都移到顶部了）。
+"""
+if old in t:
+    p.write_text(t.replace(old, new, 1), encoding="utf-8")
+    print("经典 UI：空卡片已删除")
+elif "经典 UI：底部悬浮卡片已移除" in t:
+    print("经典 UI：已删除，跳过")
+else:
+    raise SystemExit("空卡片适配失败：锚点未命中")
+PYNOCARD
