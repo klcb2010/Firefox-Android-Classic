@@ -1424,3 +1424,26 @@ elif "// 经典 UI：已移除另存为 PDF" in t:
 else:
     print("经典 UI：未找到「另存为 PDF」调用，跳过")
 PYDELPDF
+
+# ---
+# 经典 UI：标签页菜单只保留「关闭所有标签页」。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/ui/fab/TabManagerFloatingToolbar.kt" <<'PYTABMENU'
+import re, sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+if "经典 UI：标签页菜单只保留关闭全部" in t:
+    print("经典 UI：标签页菜单已精简，跳过")
+    raise SystemExit(0)
+start = t.find("    return when {\n        selectedPage == Page.NormalTabs && normalTabCount == 0 ->")
+if start < 0:
+    raise SystemExit("标签页菜单适配失败：return when 锚点未命中")
+end_marker = "\n    }\n}\n\nprivate class TabManagerFloatingToolbarParameterProvider"
+end = t.find(end_marker, start)
+if end < 0:
+    raise SystemExit("标签页菜单适配失败：结束锚点未命中")
+replacement = "\n    // 经典 UI：标签页菜单只保留关闭全部。\n    return listOf(deleteAllTabsItem)"
+t = t[:start] + replacement + t[end:]
+p.write_text(t, encoding="utf-8")
+print("经典 UI：标签页菜单只保留关闭全部")
+PYTABMENU
