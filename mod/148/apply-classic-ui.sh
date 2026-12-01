@@ -755,3 +755,80 @@ p.write_text(t.replace(anchor, addition, 1), encoding="utf-8")
 print("经典 UI：%s 已贴右" % p.name)
 PYRIGHT
 done
+
+# ---
+# 经典 UI：菜单条目改成 148 的样子（统一背景 + 条目间细分割线）。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MenuItem.kt" <<'PYDIVIDER'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+if "经典 UI：148 风格的条目分隔线" in t:
+    print("经典 UI：菜单分割线已存在，跳过")
+    raise SystemExit(0)
+
+# 1) 去掉每个条目自己的亮色卡片背景，改成透明 + 底部细线
+old_bg = """                .wrapContentSize()
+                .clip(shape = MaterialTheme.shapes.extraSmall)
+                .background(color = MaterialTheme.colorScheme.surfaceBright),"""
+new_bg = """                .wrapContentSize()
+                .clip(shape = MaterialTheme.shapes.extraSmall)
+                .drawBehind {
+                    // 经典 UI：148 风格的条目分隔线。
+                    val strokeWidth = 1.dp.toPx()
+                    drawLine(
+                        color = classicDividerColor,
+                        start = Offset(0f, size.height - strokeWidth / 2f),
+                        end = Offset(size.width, size.height - strokeWidth / 2f),
+                        strokeWidth = strokeWidth,
+                    )
+                },
+                """
+if t.count(old_bg) != 1:
+    raise SystemExit("菜单分割线适配失败：背景锚点匹配 %d 次" % t.count(old_bg))
+t = t.replace(old_bg, new_bg, 1)
+
+# 2) 在函数体里取出分隔线颜色
+old_flag = "    val enabled = state != MenuItemState.DISABLED\n"
+if t.count(old_flag) != 1:
+    raise SystemExit("菜单分割线适配失败：enabled 锚点匹配 %d 次" % t.count(old_flag))
+t = t.replace(old_flag, old_flag + "    val classicDividerColor = MaterialTheme.colorScheme.outlineVariant\n", 1)
+
+# 3) 补 import
+for imp in ["import androidx.compose.ui.draw.drawBehind\n", "import androidx.compose.ui.geometry.Offset\n"]:
+    if imp not in t:
+        anchor = "import androidx.compose.ui.Modifier\n"
+        if anchor not in t:
+            raise SystemExit("菜单分割线适配失败：Modifier import 锚点缺失")
+        t = t.replace(anchor, anchor + imp, 1)
+
+p.write_text(t, encoding="utf-8")
+print("经典 UI：菜单分割线已加入")
+PYDIVIDER
+
+# ---
+# 经典 UI：右移量留出右侧边距（之前贴边过头）。
+# ---
+for CLASSIC_MENU_FILE in \
+  "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuFragment.kt" \
+  "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuDialogFragment.kt"
+do
+python3 - "$CLASSIC_MENU_FILE" <<'PYEDGE'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+if not p.exists():
+    raise SystemExit(0)
+t = p.read_text(encoding="utf-8")
+old = "                                sheet.translationX = (parentWidth - sheet.width).toFloat()"
+new = ("                                val edgeMargin = (16 * sheet.resources.displayMetrics.density).toInt()\n"
+       "                                sheet.translationX =\n"
+       "                                    (parentWidth - sheet.width - edgeMargin).toFloat()")
+if old in t:
+    p.write_text(t.replace(old, new, 1), encoding="utf-8")
+    print("经典 UI：%s 右侧边距已留出 16dp" % p.name)
+elif "edgeMargin" in t:
+    print("经典 UI：%s 已留边距，跳过" % p.name)
+else:
+    raise SystemExit("%s：边距锚点未命中" % p.name)
+PYEDGE
+done
