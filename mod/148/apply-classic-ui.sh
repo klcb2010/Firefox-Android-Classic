@@ -1368,3 +1368,21 @@ elif "经典 UI：始终显示退出入口" in t:
 else:
     raise SystemExit("退出入口适配失败：锚点未命中")
 PYQUIT
+
+# ---
+# 经典 UI：忽略用户自定义的菜单布局（曾把「退出」分组隐藏），强制使用默认分组。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuFragment.kt" <<'PYNOCTM'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+old = "                    customizationInfo = requireComponents.menuCustomizationRepository.customizedMenuInfo.value,"
+new = "                    // 经典 UI：忽略自定义菜单布局，保证退出等分组始终存在。\n                    customizationInfo = null,"
+if old in t:
+    p.write_text(t.replace(old, new, 1), encoding="utf-8")
+    print("经典 UI：已改为使用默认菜单分组")
+elif "经典 UI：忽略自定义菜单布局" in t:
+    print("经典 UI：已使用默认菜单分组，跳过")
+else:
+    raise SystemExit("菜单分组适配失败：customizationInfo 锚点未命中")
+PYNOCTM
