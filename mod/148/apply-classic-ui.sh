@@ -1118,3 +1118,21 @@ elif "统一成一块大背景" in t:
 else:
     raise SystemExit("菜单分组适配失败：MenuGroup 锚点未命中")
 PYGROUPBG
+
+# ---
+# 经典 UI：去掉扩展项右侧的已安装数量计数（保留展开箭头）。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/ExtensionsMenuItem.kt" <<'PYEXTCOUNT'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+old = "        count = webExtensionMenuCount,"
+new = "        // 经典 UI：不显示已安装扩展数量计数。\n        count = 0,"
+if old in t:
+    p.write_text(t.replace(old, new, 1), encoding="utf-8")
+    print("经典 UI：扩展计数已隐藏")
+elif "不显示已安装扩展数量计数" in t:
+    print("经典 UI：扩展计数已隐藏，跳过")
+else:
+    raise SystemExit("扩展计数适配失败：count 锚点未命中")
+PYEXTCOUNT
