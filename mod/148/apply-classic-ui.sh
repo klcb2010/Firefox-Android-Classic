@@ -1325,3 +1325,46 @@ for name in ["MenuFragment.kt", "MenuDialogFragment.kt"]:
     else:
         print("经典 UI：%s 偏移未命中，跳过" % name)
 PYOFFSET2
+
+# ---
+# 经典 UI：扩展行不显示扩展名描述（去掉「Dark Reader, Ghostery…」）。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuDialogFragment.kt" <<'PYEXTDESC'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+old = """                val extensionsMenuItemDescription =
+                    getExtensionsMenuItemDescription(
+                        isExtensionsProcessDisabled = isExtensionsProcessDisabled,
+                        isAllWebExtensionsDisabled = isAllWebExtensionsDisabled,
+                        availableAddons = availableAddons,
+                        browserWebExtensionMenuItems = browserWebExtensionMenuItem,
+                    )"""
+new = """                // 经典 UI：扩展行不显示扩展名描述。
+                val extensionsMenuItemDescription: String? = null"""
+if old in t:
+    p.write_text(t.replace(old, new, 1), encoding="utf-8")
+    print("经典 UI：扩展描述已隐藏")
+elif "经典 UI：扩展行不显示扩展名描述" in t:
+    print("经典 UI：扩展描述已隐藏，跳过")
+else:
+    raise SystemExit("扩展描述适配失败：锚点未命中")
+PYEXTDESC
+
+# ---
+# 经典 UI：恢复「退出 Firefox」菜单项（161 把它绑在一个设置开关上）。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuDialogFragment.kt" <<'PYQUIT'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+old = "                                showQuitMenu = settings.shouldDeleteBrowsingDataOnQuit,"
+new = "                                // 经典 UI：始终显示退出入口。\n                                showQuitMenu = true,"
+if old in t:
+    p.write_text(t.replace(old, new, 1), encoding="utf-8")
+    print("经典 UI：退出入口已恢复")
+elif "经典 UI：始终显示退出入口" in t:
+    print("经典 UI：退出入口已恢复，跳过")
+else:
+    raise SystemExit("退出入口适配失败：锚点未命中")
+PYQUIT
