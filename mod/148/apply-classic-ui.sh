@@ -1407,3 +1407,20 @@ elif "经典 UI：退出入口始终显示" in t:
 else:
     raise SystemExit("退出分组适配失败：锚点未命中")
 PYQUITALWAYS
+
+# ---
+# 经典 UI：再删「另存为 PDF」，缩短「更多」列表让底部退出项可见。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MoreSettingsSubmenu.kt" <<'PYDELPDF'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+old = "        SaveAsPdfMenuItem(onSaveAsPDFMenuClick = onSaveAsPDFMenuClick)\n"
+if old in t:
+    p.write_text(t.replace(old, "", 1), encoding="utf-8")
+    print("经典 UI：已移除「另存为 PDF」")
+elif "// 经典 UI：已移除另存为 PDF" in t:
+    print("经典 UI：已移除，跳过")
+else:
+    print("经典 UI：未找到「另存为 PDF」调用，跳过")
+PYDELPDF
