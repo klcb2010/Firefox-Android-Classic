@@ -701,29 +701,57 @@ else:
     raise SystemExit("底部导航栏适配失败：渲染条件锚点未命中")
 PYNONAVBAR
 
+
 # ---
-# 经典 UI：菜单宽度按 148 收窄到屏宽的 60%（161 原逻辑取 640dp，手机上等于全宽）。
+# 经典 UI：菜单宽度直接收窄 dimen（Compose 菜单与旧版菜单都用这个值）。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuFragment.kt" <<'PYMENUW'
-import re, sys, pathlib
+python3 - "$ROOT/mobile/android/fenix/app/src/main/res/values/dimens.xml" <<'PYDIMEN'
+import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
-pat = re.compile(r"    private fun calculateMenuSheetWidth\(\): Int \{.*?\n    \}\n", re.DOTALL)
-new_fn = """    private fun calculateMenuSheetWidth(): Int {
-        // 经典 UI：菜单宽度收窄到屏宽的 60%，接近 148 的窄卡片。
-        val screenWidthPx =
-            requireContext().resources.configuration.screenWidthDp.dpToPx(resources.displayMetrics)
-        return (screenWidthPx * CLASSIC_MENU_WIDTH_RATIO).toInt()
-    }
-"""
-matches = list(pat.finditer(t))
-if len(matches) == 1 and "CLASSIC_MENU_WIDTH_RATIO" not in t:
-    t = t[:matches[0].start()] + new_fn + t[matches[0].end():]
-    t = t.rstrip("\n") + "\n\n/** 经典 UI 菜单宽度占屏宽的比例。 */\nprivate const val CLASSIC_MENU_WIDTH_RATIO = 0.60f\n"
-    p.write_text(t, encoding="utf-8")
-    print("经典 UI：菜单宽度已收窄到屏宽 60%")
-elif "CLASSIC_MENU_WIDTH_RATIO" in t:
-    print("经典 UI：菜单宽度已收窄，跳过")
+old = '<dimen name="browser_menu_max_width">640dp</dimen>'
+new = '<dimen name="browser_menu_max_width">216dp</dimen>'
+if old in t:
+    p.write_text(t.replace(old, new, 1), encoding="utf-8")
+    print("经典 UI：菜单宽度 dimen 收窄为 216dp")
+elif new in t:
+    print("经典 UI：菜单宽度 dimen 已是 216dp，跳过")
 else:
-    raise SystemExit("菜单宽度适配失败：calculateMenuSheetWidth 匹配数 %d" % len(matches))
-PYMENUW
+    raise SystemExit("菜单宽度适配失败：browser_menu_max_width 锚点未命中")
+PYDIMEN
+
+# ---
+# 经典 UI：菜单浮层贴右显示（BottomSheetBehavior 默认左对齐）。
+# ---
+for CLASSIC_MENU_FILE in \
+  "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuFragment.kt" \
+  "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuDialogFragment.kt"
+do
+python3 - "$CLASSIC_MENU_FILE" <<'PYRIGHT'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+if not p.exists():
+    print("跳过（文件不存在）：%s" % p.name)
+    raise SystemExit(0)
+t = p.read_text(encoding="utf-8")
+if "经典 UI：窄卡片贴右" in t:
+    print("经典 UI：%s 已贴右，跳过" % p.name)
+    raise SystemExit(0)
+anchor = "                    bottomSheet?.setBackgroundResource(R.drawable.bottom_sheet_with_top_rounded_corners)"
+addition = anchor + """
+
+                    // 经典 UI：窄卡片贴右显示。
+                    bottomSheet?.let { sheet ->
+                        sheet.post {
+                            val parentWidth = (sheet.parent as? View)?.width ?: 0
+                            if (parentWidth > 0 && sheet.width > 0) {
+                                sheet.translationX = (parentWidth - sheet.width).toFloat()
+                            }
+                        }
+                    }"""
+if t.count(anchor) != 1:
+    raise SystemExit("%s：贴右锚点匹配 %d 次" % (p.name, t.count(anchor)))
+p.write_text(t.replace(anchor, addition, 1), encoding="utf-8")
+print("经典 UI：%s 已贴右" % p.name)
+PYRIGHT
+done
