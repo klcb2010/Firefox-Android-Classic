@@ -1772,3 +1772,28 @@ if t.count(old2) == 1:
 p.write_text(t, encoding="utf-8")
 print("经典 UI：快捷方式默认展开")
 PYTSOPEN
+
+# ---
+# 经典 UI 主页：清空 WordmarkAndLogo 本身（不依赖调用处锚点）。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/ui/WordmarkAndLogo.kt" <<'PYLOGO'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+if "经典 UI：不显示 Logo 与 Wordmark" in t:
+    print("经典 UI：Logo 已清空，跳过")
+    raise SystemExit(0)
+old = """    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Logo()
+        Wordmark(wordmarkTextColor)
+    }"""
+new = """    // 经典 UI：不显示 Logo 与 Wordmark。
+"""
+if old not in t:
+    raise SystemExit("Logo 清空失败：函数体锚点未命中")
+p.write_text(t.replace(old, new, 1), encoding="utf-8")
+print("经典 UI：Logo 与 Wordmark 已清空")
+PYLOGO
