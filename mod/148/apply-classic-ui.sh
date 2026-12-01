@@ -1797,3 +1797,63 @@ if old not in t:
 p.write_text(t.replace(old, new, 1), encoding="utf-8")
 print("经典 UI：Logo 与 Wordmark 已清空")
 PYLOGO
+
+# ---
+# 经典 UI：地址栏去掉「搜索或输入网址」占位。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/res/values/strings.xml" \
+         "$ROOT/mobile/android/fenix/app/src/main/res/values-zh-rCN/strings.xml" <<'PYHINT'
+import re, sys, pathlib
+for path in sys.argv[1:]:
+    p = pathlib.Path(path)
+    if not p.exists():
+        continue
+    t = p.read_text(encoding="utf-8")
+    t2 = re.sub(r'<string name="search_hint">[^<]*</string>', '<string name="search_hint"></string>', t, count=1)
+    if t2 != t:
+        p.write_text(t2, encoding="utf-8")
+        print("经典 UI：%s 占位文案已清空" % p.name)
+    else:
+        print("经典 UI：%s 占位文案已空，跳过" % p.name)
+PYHINT
+
+# ---
+# 经典 UI：快捷方式去掉钉子图标。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/topsites/TopSites.kt" <<'PYNOPIN'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+old = "                if (topSite is TopSite.Pinned || topSite is TopSite.DefaultPinned) {"
+new = "                if (false) { // 经典 UI：不显示钉子"
+if old in t:
+    p.write_text(t.replace(old, new, 1), encoding="utf-8")
+    print("经典 UI：快捷方式钉子已隐藏")
+elif new in t:
+    print("经典 UI：钉子已隐藏，跳过")
+else:
+    raise SystemExit("钉子适配失败：锚点未命中")
+PYNOPIN
+
+# ---
+# 经典 UI：工具栏不显示阅读模式图标。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/toolbar/BrowserToolbarMiddleware.kt" <<'PYNOREADER'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+old = """                ToolbarActionConfig(ToolbarAction.ReaderMode) {
+                    browserScreenStore.state.readerModeStatus.isAvailable
+                },"""
+new = """                ToolbarActionConfig(ToolbarAction.ReaderMode) {
+                    // 经典 UI：不显示阅读模式图标
+                    false
+                },"""
+if old in t:
+    p.write_text(t.replace(old, new, 1), encoding="utf-8")
+    print("经典 UI：阅读图标已隐藏")
+elif "经典 UI：不显示阅读模式图标" in t:
+    print("经典 UI：阅读图标已隐藏，跳过")
+else:
+    raise SystemExit("阅读图标适配失败：锚点未命中")
+PYNOREADER
