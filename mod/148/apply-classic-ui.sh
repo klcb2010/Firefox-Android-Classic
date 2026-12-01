@@ -929,3 +929,103 @@ p.write_text(t.replace(old, "(24 * sheet.resources.displayMetrics.density)", 1),
 print("经典 UI：%s 边距改为 24dp" % p.name)
 PYMARGIN
 done
+
+# ---
+# 经典 UI：账号（登录）项去掉自带背景，改为统一背景 + 分割线。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/header/MozillaAccountMenuItem.kt" <<'PYACCTBG'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+if "0x33808080" in t:
+    print("经典 UI：账号项背景已处理过，跳过")
+    raise SystemExit(0)
+old = "                .background(color = MaterialTheme.colorScheme.surfaceBright)\n"
+new = """                .drawBehind {
+                    val classicStroke = 1.dp.toPx()
+                    drawLine(
+                        color = Color(0x33808080),
+                        start = Offset(0f, size.height - classicStroke / 2f),
+                        end = Offset(size.width, size.height - classicStroke / 2f),
+                        strokeWidth = classicStroke,
+                    )
+                }
+"""
+if old not in t:
+    raise SystemExit("账号项背景适配失败：背景锚点未命中")
+t = t.replace(old, new, 1)
+for imp in ["import androidx.compose.ui.draw.drawBehind\n", "import androidx.compose.ui.geometry.Offset\n", "import androidx.compose.ui.graphics.Color\n"]:
+    if imp not in t:
+        anchor = "import androidx.compose.ui.Modifier\n"
+        if anchor not in t:
+            raise SystemExit("账号项背景适配失败：Modifier import 锚点缺失")
+        t = t.replace(anchor, anchor + imp, 1)
+if "import androidx.compose.ui.unit.dp\n" not in t:
+    t = t.replace("import androidx.compose.ui.graphics.Color\n", "import androidx.compose.ui.graphics.Color\nimport androidx.compose.ui.unit.dp\n", 1)
+p.write_text(t, encoding="utf-8")
+print("经典 UI：账号项背景已改为分割线")
+PYACCTBG
+
+# ---
+# 经典 UI：历史/书签/下载/密码 从横排卡片改为 148 的纵向列表（图标左、文字右）。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MainMenu.kt" <<'PYLIBLIST'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+start_marker = "private fun LibraryMenuGroup("
+end_marker = "@Suppress(\"LongParameterList\")\n@Composable\ninternal fun Addons("
+i = t.find(start_marker)
+if i < 0:
+    raise SystemExit("库入口适配失败：找不到 LibraryMenuGroup")
+if "经典 UI：148 的库入口是纵向列表" in t:
+    print("经典 UI：库入口已是纵向列表，跳过")
+    raise SystemExit(0)
+j = t.find(end_marker, i)
+if j < 0:
+    raise SystemExit("库入口适配失败：找不到 Addons 结束锚点")
+new_fn = """private fun LibraryMenuGroup(
+    showPasswords: Boolean,
+    isDownloadHighlighted: Boolean = false,
+    onBookmarksMenuClick: () -> Unit,
+    onHistoryMenuClick: () -> Unit,
+    onDownloadsMenuClick: () -> Unit,
+    onPasswordsMenuClick: () -> Unit,
+) {
+    // 经典 UI：148 的库入口是纵向列表（图标在左、文字在右）+ 分割线。
+    Column {
+        MenuItem(
+            label = stringResource(id = R.string.library_bookmarks),
+            beforeIconPainter = painterResource(id = iconsR.drawable.mozac_ic_bookmark_tray_fill_24),
+            onClick = onBookmarksMenuClick,
+        )
+        MenuItem(
+            label = stringResource(id = R.string.library_history),
+            beforeIconPainter = painterResource(id = iconsR.drawable.mozac_ic_history_24),
+            onClick = onHistoryMenuClick,
+        )
+        MenuItem(
+            label = stringResource(id = R.string.library_downloads),
+            beforeIconPainter = painterResource(id = iconsR.drawable.mozac_ic_download_24),
+            onClick = onDownloadsMenuClick,
+        )
+        if (showPasswords) {
+            MenuItem(
+                label = stringResource(id = R.string.browser_menu_passwords),
+                beforeIconPainter = painterResource(id = iconsR.drawable.mozac_ic_login_24),
+                onClick = onPasswordsMenuClick,
+            )
+        }
+    }
+}
+
+"""
+t = t[:i] + new_fn + t[j:]
+if "import androidx.compose.foundation.layout.Column\n" not in t:
+    anchor = "import androidx.compose.foundation.layout.Arrangement\n"
+    if anchor not in t:
+        raise SystemExit("库入口适配失败：Arrangement import 锚点缺失")
+    t = t.replace(anchor, anchor + "import androidx.compose.foundation.layout.Column\n", 1)
+p.write_text(t, encoding="utf-8")
+print("经典 UI：库入口已改为纵向列表")
+PYLIBLIST
