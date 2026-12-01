@@ -832,3 +832,100 @@ else:
     raise SystemExit("%s：边距锚点未命中" % p.name)
 PYEDGE
 done
+
+# ---
+# 经典 UI：全部列表项统一为「无自身背景 + 分割线」（148 的统一背景观感）。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MenuItem.kt" <<'PYALLBG'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+old = ".background(color = MaterialTheme.colorScheme.surfaceBright)"
+new = """.drawBehind {
+                    val classicStroke = 1.dp.toPx()
+                    drawLine(
+                        color = Color(0x33808080),
+                        start = Offset(0f, size.height - classicStroke / 2f),
+                        end = Offset(size.width, size.height - classicStroke / 2f),
+                        strokeWidth = classicStroke,
+                    )
+                }"""
+n = t.count(old)
+if n:
+    t = t.replace(old, new)
+    p.write_text(t, encoding="utf-8")
+    print("经典 UI：%d 处列表项背景已改为分割线" % n)
+else:
+    print("经典 UI：列表项背景已处理过，跳过")
+PYALLBG
+
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/LibraryMenuItem.kt" <<'PYLIBBG'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+changed = False
+old = "        color = MaterialTheme.colorScheme.surfaceBright,"
+if old in t:
+    t = t.replace(old, "        color = Color.Transparent,", 1)
+    changed = True
+if "import androidx.compose.ui.graphics.Color\n" not in t:
+    anchor = "import androidx.compose.ui.graphics.Shape\n"
+    if anchor not in t:
+        raise SystemExit("LibraryMenuItem：Shape import 锚点缺失")
+    t = t.replace(anchor, "import androidx.compose.ui.graphics.Color\n" + anchor, 1)
+    changed = True
+if changed:
+    p.write_text(t, encoding="utf-8")
+    print("经典 UI：库入口背景已透明")
+else:
+    print("经典 UI：库入口背景已处理过，跳过")
+PYLIBBG
+
+# ---
+# 经典 UI：菜单顶部的后退/前进/分享/刷新收紧排列，不再等分铺满。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MenuNavigation.kt" <<'PYNAVTIGHT'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+if "Modifier.width(64.dp)" in t:
+    print("经典 UI：导航按钮已收紧，跳过")
+    raise SystemExit(0)
+n = t.count("            modifier = Modifier.weight(1f),")
+if n < 3:
+    raise SystemExit("导航按钮适配失败：weight 锚点匹配 %d 次" % n)
+t = t.replace("            modifier = Modifier.weight(1f),", "            modifier = Modifier.width(64.dp),")
+t = t.replace("        horizontalArrangement = Arrangement.spacedBy(4.dp),",
+              "        horizontalArrangement = Arrangement.Center,")
+if "import androidx.compose.foundation.layout.width\n" not in t:
+    anchor = "import androidx.compose.foundation.layout.padding\n"
+    if anchor not in t:
+        raise SystemExit("导航按钮适配失败：padding import 锚点缺失")
+    t = t.replace(anchor, anchor + "import androidx.compose.foundation.layout.width\n", 1)
+p.write_text(t, encoding="utf-8")
+print("经典 UI：导航按钮已收紧（%d 处）" % n)
+PYNAVTIGHT
+
+# ---
+# 经典 UI：菜单右侧留白加大到 24dp，避免看起来超出屏幕。
+# ---
+for CLASSIC_MENU_FILE in \
+  "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuFragment.kt" \
+  "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuDialogFragment.kt"
+do
+python3 - "$CLASSIC_MENU_FILE" <<'PYMARGIN'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+if not p.exists():
+    raise SystemExit(0)
+t = p.read_text(encoding="utf-8")
+if "(24 * sheet.resources.displayMetrics.density)" in t:
+    print("经典 UI：%s 边距已是 24dp，跳过" % p.name)
+    raise SystemExit(0)
+old = "(12 * sheet.resources.displayMetrics.density)"
+if old not in t:
+    raise SystemExit("%s：边距锚点未命中" % p.name)
+p.write_text(t.replace(old, "(24 * sheet.resources.displayMetrics.density)", 1), encoding="utf-8")
+print("经典 UI：%s 边距改为 24dp" % p.name)
+PYMARGIN
+done
