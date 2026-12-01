@@ -1898,3 +1898,39 @@ elif "经典 UI：不渲染主页头部" in t:
 else:
     raise SystemExit("主页头部调用适配失败：锚点未命中")
 PYNOHDRCALL
+
+# ---
+# 经典 UI：应用图标换成紫色渐变（12 个变体 + 默认图标统一）。
+# 颜色取自 mod/icon 里官方紫色图标的 gradient 资源。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/res/drawable" <<'PYPURPLE'
+import re, sys, pathlib
+d = pathlib.Path(sys.argv[1])
+gradient = """<gradient
+                android:startX="77.379"
+                android:startY="40.059"
+                android:endX="32.331"
+                android:endY="68.436"
+                android:type="linear">
+                <item android:offset="0" android:color="#FF3FE1B0"/>
+                <item android:offset="0.406" android:color="#FF00B3F4"/>
+                <item android:offset="0.42" android:color="#FF03B0F4"/>
+                <item android:offset="0.818" android:color="#FF5561E9"/>
+                <item android:offset="1" android:color="#FF7542E5"/>
+            </gradient>"""
+files = sorted(d.glob("ic_launcher_foreground*.xml"))
+changed = 0
+for p in files:
+    t = p.read_text(encoding="utf-8")
+    if 'android:color="#FF3FE1B0"' in t:
+        continue
+    orig = t
+    if "<gradient" in t:
+        t = re.sub(r"<gradient[\s\S]*?</gradient>", gradient, t)
+    else:
+        t = re.sub(r'android:fillColor="[^"]*"', 'android:fillColor="#FF7542E5"', t)
+    if t != orig:
+        p.write_text(t, encoding="utf-8")
+        changed += 1
+print("经典 UI：%d 个图标已改为紫色渐变（共 %d 个候选）" % (changed, len(files)))
+PYPURPLE
