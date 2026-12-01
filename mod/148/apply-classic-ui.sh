@@ -1679,3 +1679,69 @@ elif "经典 UI：底部悬浮卡片已移除" in t:
 else:
     raise SystemExit("空卡片适配失败：锚点未命中")
 PYNOCARD
+
+# ---
+# 经典 UI 主页：去掉 Logo、隐私按钮、故事按钮。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/ui/HomepageHeader.kt" <<'PYNOHDR'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+if "经典 UI：不显示 WordmarkLogo" in t:
+    print("经典 UI：主页头部已精简，跳过")
+    raise SystemExit(0)
+old1 = "        if (showButtons) {"
+new1 = "        if (false) { // 经典 UI：不显示故事/隐私按钮"
+if t.count(old1) != 1:
+    raise SystemExit("主页头部适配失败：showButtons 锚点 %d" % t.count(old1))
+t = t.replace(old1, new1, 1)
+old2 = """        if (!browsingMode.isPrivate) {
+            WordmarkAndLogo(wordmarkTextColor = wordmarkTextColor)
+        }"""
+new2 = "        // 经典 UI：不显示 WordmarkLogo。"
+if t.count(old2) != 1:
+    raise SystemExit("主页头部适配失败：Logo 锚点 %d" % t.count(old2))
+t = t.replace(old2, new2, 1)
+p.write_text(t, encoding="utf-8")
+print("经典 UI：主页头部已精简")
+PYNOHDR
+
+# ---
+# 经典 UI 主页：去掉「快捷方式 / 显示全部」标题行。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/ui/Homepage.kt" <<'PYNOSEC'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+if "经典 UI：快捷方式标题行已隐藏" in t:
+    print("经典 UI：快捷方式标题已隐藏，跳过")
+    raise SystemExit(0)
+old = """    if (showHeader) {
+        HomeSectionHeader(
+            headerText = stringResource(R.string.homepage_shortcuts_title),"""
+new = """    if (false) { // 经典 UI：快捷方式标题行已隐藏
+        HomeSectionHeader(
+            headerText = stringResource(R.string.homepage_shortcuts_title),"""
+if t.count(old) != 1:
+    raise SystemExit("快捷方式标题适配失败：锚点 %d" % t.count(old))
+p.write_text(t.replace(old, new, 1), encoding="utf-8")
+print("经典 UI：快捷方式标题行已隐藏")
+PYNOSEC
+
+# ---
+# 经典 UI 主页：快捷方式上限改为 12 个。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/topsites/TopSitesConfigConstants.kt" <<'PYTSCNT'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+old = "    internal const val TOP_SITES_MAX_COUNT = 16"
+new = "    internal const val TOP_SITES_MAX_COUNT = 12"
+if old in t:
+    p.write_text(t.replace(old, new, 1), encoding="utf-8")
+    print("经典 UI：快捷方式上限改为 12")
+elif new in t:
+    print("经典 UI：快捷方式上限已是 12，跳过")
+else:
+    raise SystemExit("快捷方式上限适配失败：锚点未命中")
+PYTSCNT
