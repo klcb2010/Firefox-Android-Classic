@@ -710,12 +710,12 @@ import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
 old = '<dimen name="browser_menu_max_width">640dp</dimen>'
-new = '<dimen name="browser_menu_max_width">216dp</dimen>'
+new = '<dimen name="browser_menu_max_width">300dp</dimen>'
 if old in t:
     p.write_text(t.replace(old, new, 1), encoding="utf-8")
-    print("经典 UI：菜单宽度 dimen 收窄为 216dp")
+    print("经典 UI：菜单宽度 dimen 收窄为 300dp")
 elif new in t:
-    print("经典 UI：菜单宽度 dimen 已是 216dp，跳过")
+    print("经典 UI：菜单宽度 dimen 已是 300dp，跳过")
 else:
     raise SystemExit("菜单宽度适配失败：browser_menu_max_width 锚点未命中")
 PYDIMEN
@@ -820,12 +820,12 @@ if not p.exists():
     raise SystemExit(0)
 t = p.read_text(encoding="utf-8")
 old = "                                sheet.translationX = (parentWidth - sheet.width).toFloat()"
-new = ("                                val edgeMargin = (16 * sheet.resources.displayMetrics.density).toInt()\n"
+new = ("                                val edgeMargin = (12 * sheet.resources.displayMetrics.density).toInt()\n"
        "                                sheet.translationX =\n"
        "                                    (parentWidth - sheet.width - edgeMargin).toFloat()")
 if old in t:
     p.write_text(t.replace(old, new, 1), encoding="utf-8")
-    print("经典 UI：%s 右侧边距已留出 16dp" % p.name)
+    print("经典 UI：%s 右侧边距已留出 12dp" % p.name)
 elif "edgeMargin" in t:
     print("经典 UI：%s 已留边距，跳过" % p.name)
 else:
