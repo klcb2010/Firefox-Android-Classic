@@ -658,7 +658,7 @@ if old not in t:
     raise SystemExit("菜单宽度适配失败：ModalBottomSheet 锚点未命中")
 t = t.replace(old, new, 1)
 # 常量定义放在文件末尾的 private const 区域之后追加
-t = t.rstrip("\n") + "\n\n/** 148 经典 UI 的菜单宽度：屏宽约 2/3，避免铺满整个屏幕。 */\nprivate val NARROW_SHEET_WIDTH = 300.dp\n"
+t = t.rstrip("\n") + "\n\n/** 148 经典 UI 的菜单宽度：屏宽约 2/3，避免铺满整个屏幕。 */\nprivate val NARROW_SHEET_WIDTH = 240.dp\n"
 p.write_text(t, encoding="utf-8")
 print("经典 UI：菜单浮层已收窄")
 PYNARROW
