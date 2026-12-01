@@ -1971,3 +1971,23 @@ elif new in t:
 else:
     raise SystemExit("图标背景适配失败：锚点未命中")
 PYICONBG
+
+# ---
+# 经典 UI：所有 adaptive icon 变体统一使用紫色前景 + 深紫背景。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/res/mipmap-anydpi" <<'PYALLICON'
+import re, sys, pathlib
+d = pathlib.Path(sys.argv[1])
+n = 0
+for p in sorted(d.glob("ic_launcher*.xml")):
+    t = p.read_text(encoding="utf-8")
+    if "<adaptive-icon" not in t:
+        continue
+    orig = t
+    t = re.sub(r'<background android:drawable="[^"]*"', '<background android:drawable="@color/ic_launcher_background"', t)
+    t = re.sub(r'<foreground android:drawable="[^"]*"', '<foreground android:drawable="@drawable/ic_launcher_foreground"', t)
+    if t != orig:
+        p.write_text(t, encoding="utf-8")
+        n += 1
+print("经典 UI：%d 个图标变体已统一为紫色" % n)
+PYALLICON
