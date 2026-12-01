@@ -1090,3 +1090,31 @@ if t.count(old) != 1:
 p.write_text(t.replace(old, new, 1), encoding="utf-8")
 print("经典 UI：菜单横条已隐藏")
 PYNOHANDLE
+
+# ---
+# 经典 UI：菜单分组去掉独立圆角容器与项间空隙，统一成一块大背景 + 分割线。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MenuGroup.kt" <<'PYGROUPBG'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+old = """    Column(
+        modifier = Modifier.clip(shape = MaterialTheme.shapes.extraLarge),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        content()
+    }"""
+new = """    Column(
+        // 经典 UI：分组不再使用独立圆角容器，统一成一块大背景。
+        verticalArrangement = Arrangement.spacedBy(0.dp),
+    ) {
+        content()
+    }"""
+if old in t:
+    p.write_text(t.replace(old, new, 1), encoding="utf-8")
+    print("经典 UI：菜单分组容器已统一")
+elif "统一成一块大背景" in t:
+    print("经典 UI：菜单分组已统一，跳过")
+else:
+    raise SystemExit("菜单分组适配失败：MenuGroup 锚点未命中")
+PYGROUPBG
