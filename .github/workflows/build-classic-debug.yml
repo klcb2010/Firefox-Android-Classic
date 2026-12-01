@@ -271,3 +271,4 @@ jobs:
         if: always()
         run: |
           rm -rf mozilla-central/objdir-frontend
+          find mozilla-central/mobile/android -maxdepth 3 -type d -name build -prune -print -exec rm -rf {} + 2>/dev/null || true
