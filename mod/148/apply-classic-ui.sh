@@ -1857,3 +1857,24 @@ elif "经典 UI：不显示阅读模式图标" in t:
 else:
     raise SystemExit("阅读图标适配失败：锚点未命中")
 PYNOREADER
+
+# ---
+# 经典 UI：安全图标不显示蓝点高亮。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/toolbar/BrowserToolbarMiddleware.kt" <<'PYNODOT'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+old = """                val highlight =
+                    (browserStore.state.selectedTab?.content?.permissionHighlights?.permissionsChanged == true) ||
+                        (browserStore.state.selectedTab?.trackingProtection?.ignoredOnTrackingProtection == true)"""
+new = """                // 经典 UI：安全图标不显示蓝点高亮
+                val highlight = false"""
+if old in t:
+    p.write_text(t.replace(old, new, 1), encoding="utf-8")
+    print("经典 UI：安全图标蓝点已关闭")
+elif "经典 UI：安全图标不显示蓝点高亮" in t:
+    print("经典 UI：蓝点已关闭，跳过")
+else:
+    raise SystemExit("蓝点适配失败：锚点未命中")
+PYNODOT
