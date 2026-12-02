@@ -367,6 +367,45 @@ jobs:
           cp classic-ui-security-delta.txt ../apk-output/
           find ../apk-output -maxdepth 1 -type f -print
 
+      - name: Inject multi-locale omni.ja into APK (zh-CN)
+        working-directory: mozilla-central
+        shell: bash
+        run: |
+          set -uo pipefail
+          OMNI=/tmp/multi_omni.ja
+          APK="$(ls ../apk-output/Firefox-Android-Classic-*.apk 2>/dev/null | head -1)"
+          if [[ -z "$APK" ]]; then echo "::warning::APK missing; skip"; exit 0; fi
+          APK="$(realpath "$APK")"
+          if [[ ! -s "$OMNI" ]]; then echo "::warning::multi omni.ja missing; skip APK injection"; exit 0; fi
+          echo "before: $(stat -c%s "$APK") bytes, omni.ja=$(unzip -lv "$APK" assets/omni.ja | tail -1)"
+          work="$(mktemp -d)"
+          mkdir -p "$work/assets"
+          cp "$OMNI" "$work/assets/omni.ja"
+          if ! ( cd "$work" && zip -X -0 -q "$APK" assets/omni.ja ); then
+            echo "::warning::zip replace failed"; rm -rf "$work"; exit 0
+          fi
+          rm -rf "$work"
+          echo "after zip: $(stat -c%s "$APK") bytes, omni.ja=$(unzip -lv "$APK" assets/omni.ja | tail -1)"
+          ZA="$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}" "${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}" -maxdepth 5 -name zipalign -type f 2>/dev/null | head -1)"
+          if [[ -n "$ZA" ]]; then
+            "$ZA" -f 4 "$APK" "$APK.aligned" && mv -f "$APK.aligned" "$APK" && echo "zipalign ok: $ZA"
+          else
+            echo "::warning::zipalign not found"
+          fi
+          AS="$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}" "${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}" -maxdepth 5 -name apksigner -type f 2>/dev/null | head -1)"
+          KS="$HOME/.android/debug.keystore"
+          if [[ -z "$AS" ]]; then echo "::warning::apksigner not found"; exit 0; fi
+          if [[ ! -f "$KS" ]]; then
+            keytool -genkeypair -v -keystore "$KS" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1 || true
+          fi
+          if "$AS" sign --ks "$KS" --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey "$APK"; then
+            echo "signed ok"
+          else
+            echo "::warning::apksigner failed"
+          fi
+          echo "final: $(stat -c%s "$APK") bytes"
+          "$AS" verify --print-certs "$APK" 2>/dev/null | head -5 || true
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
