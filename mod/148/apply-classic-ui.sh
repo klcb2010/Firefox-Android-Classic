@@ -2033,3 +2033,31 @@ if "import androidx.compose.ui.graphics.RectangleShape" not in t:
 p.write_text(t, encoding="utf-8")
 print("经典 UI：菜单项背景已改直角（%d 处）" % n)
 PYSHARP
+
+# ---
+# 经典 UI：菜单整体顶部圆角改为直角（extraLarge 圆角 -> 0dp），呈长方形
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuDialogFragment.kt" <<'PYSHAPE'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+old = """                cornerShape =
+                    MaterialTheme.shapes.extraLarge.copy(
+                        bottomStart = CornerSize(0.dp),
+                        bottomEnd = CornerSize(0.dp),
+                    ),"""
+new = """                cornerShape =
+                    MaterialTheme.shapes.extraLarge.copy(
+                        topStart = CornerSize(0.dp),
+                        topEnd = CornerSize(0.dp),
+                        bottomStart = CornerSize(0.dp),
+                        bottomEnd = CornerSize(0.dp),
+                    ),"""
+if "topStart = CornerSize(0.dp)," in t:
+    print("经典 UI：菜单已是直角，跳过")
+    raise SystemExit(0)
+if old not in t:
+    raise SystemExit("菜单圆角适配失败：锚点未命中")
+p.write_text(t.replace(old, new, 1), encoding="utf-8")
+print("经典 UI：菜单整体圆角已改直角")
+PYSHAPE
