@@ -54,15 +54,21 @@ jobs:
             exit 0
           fi
           git fetch --tags --depth=1 origin 'refs/tags/Firefox-Android-Classic-*' 2>/dev/null || true
-          LATEST="$(git tag -l 'Firefox-Android-Classic-*' | sed 's|Firefox-Android-Classic-||' | grep -E '^[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)"
-          if [[ -z "$LATEST" ]]; then
-            NEXT="161.5"
-          else
-            MAJOR="${LATEST%%.*}"
-            PATCH="${LATEST##*.}"
-            NEXT="$MAJOR.$((PATCH + 1))"
+          # 主版本直接取自上游源码基准：FIREFOX_161_0_RELEASE -> 161
+          MAJOR="$(sed -nE 's/^FIREFOX_([0-9]+)_.*/\1/p' <<< "${SOURCE_REF}")"
+          if [[ -z "$MAJOR" ]]; then
+            # 源码基准是分支或 commit 时，回退到已有 tag 的主版本
+            MAJOR="$(git tag -l 'Firefox-Android-Classic-*' | sed 's|Firefox-Android-Classic-||' | grep -E '^[0-9]+\.[0-9]+$' | sort -V | tail -1 | cut -d. -f1)"
+            [[ -z "$MAJOR" ]] && MAJOR=161
           fi
-          echo "Next version: $NEXT (previous: ${LATEST:-none})"
+          LATEST="$(git tag -l "Firefox-Android-Classic-${MAJOR}.*" | sed 's|Firefox-Android-Classic-||' | grep -E "^${MAJOR}\.[0-9]+$" | sort -V | tail -1 || true)"
+          if [[ -z "$LATEST" ]]; then
+            NEXT="${MAJOR}.0"
+          else
+            PATCH="${LATEST##*.}"
+            NEXT="${MAJOR}.$((PATCH + 1))"
+          fi
+          echo "Upstream major: $MAJOR | previous: ${LATEST:-none} | next: $NEXT"
           echo "version=$NEXT" >> "$GITHUB_OUTPUT"
           echo "VERSION_NAME=$NEXT" >> "$GITHUB_ENV"
 
