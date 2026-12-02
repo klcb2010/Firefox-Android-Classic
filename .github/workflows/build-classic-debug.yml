@@ -231,6 +231,22 @@ jobs:
           echo "::error::GeckoView build failed after 3 attempts."
           exit 1
 
+      - name: Inject wallpaper source into every gradle rootDir candidate
+        working-directory: mozilla-central
+        shell: bash
+        run: |
+          set -euo pipefail
+          URL="https://assets.mozilla.net/mobile-wallpapers/android"
+          for D in objdir-frontend/gradle mobile/android/fenix; do
+            mkdir -p "$D"
+            printf '%s\n' "$URL" > "$D/.wallpaper_url"
+            echo "wrote $D/.wallpaper_url -> $(cat "$D/.wallpaper_url")"
+          done
+          echo "--- verify candidates ---"
+          for D in objdir-frontend/gradle mobile/android/fenix; do
+            if [[ -s "$D/.wallpaper_url" ]]; then echo "OK  $D/.wallpaper_url"; else echo "MISSING $D/.wallpaper_url"; fi
+          done
+
       - name: Build Fenix debug APK
         working-directory: mozilla-central
         shell: bash
