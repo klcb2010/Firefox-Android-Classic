@@ -6,7 +6,7 @@ on:
       source_ref:
         description: "Mozilla Firefox source tag, branch, or commit"
         required: true
-        default: "FIREFOX_148_0_2_RELEASE"
+        default: "FIREFOX_161_0_RELEASE"
 
 permissions:
   contents: read

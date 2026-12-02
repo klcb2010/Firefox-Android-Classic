@@ -42,7 +42,7 @@ jobs:
             exit 0
           fi
 
-          VERSION_NAME="$(sed -E 's/^FIREFOX_([0-9]+)_.*/\1/' <<< "$LATEST_TAG")"
+          VERSION_NAME="$(sed -E 's/^FIREFOX_([0-9]+)_([0-9]+)_.*/\1.\2/' <<< "$LATEST_TAG")"
           echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
           echo "has_update=true" >> "$GITHUB_OUTPUT"
           echo "发现新版本：$LATEST_TAG"
