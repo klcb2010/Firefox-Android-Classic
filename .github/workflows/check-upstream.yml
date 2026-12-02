@@ -42,8 +42,6 @@ jobs:
             exit 0
           fi
 
-          VERSION_NAME="$(sed -E 's/^FIREFOX_([0-9]+)_([0-9]+)_.*/\1.\2/' <<< "$LATEST_TAG")"
-          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
           echo "has_update=true" >> "$GITHUB_OUTPUT"
           echo "发现新版本：$LATEST_TAG"
 
@@ -60,7 +58,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_REF: ${{ steps.latest.outputs.latest_tag }}
-          VERSION_NAME: ${{ steps.latest.outputs.version_name }}
         run: |
           set -euo pipefail
           gh api --method POST \
@@ -68,11 +65,10 @@ jobs:
             -f ref=main \
             -f "inputs[source_ref]=$SOURCE_REF" \
             -f "inputs[classic_ref]=FIREFOX_148_0_2_RELEASE" \
-            -f "inputs[version_name]=$VERSION_NAME"
 
           mkdir -p .upstream-state
           printf '%s\n' "$SOURCE_REF" > .upstream-state/last-dispatched
-          echo "已触发 Firefox-Android-Classic-$VERSION_NAME 构建"
+          echo "已触发 Firefox-Android-Classic 构建（版本号由工作流自动递增）"
 
       - name: Remember dispatched release
         if: steps.latest.outputs.has_update == 'true' && steps.dispatched.outputs.cache-hit != 'true'
