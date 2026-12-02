@@ -2156,3 +2156,16 @@ if old not in t:
 p.write_text(t.replace(old, new, 1), encoding="utf-8")
 print("经典 UI：标签页概览底部隐私卡片已移除")
 PYETPTRAY
+
+# ---
+# 经典 UI：注入远程壁纸源。
+# 官方构建由 Taskcluster 从 secret 注入 .wallpaper_url，开源构建缺失该文件，
+# 导致 BuildConfig.WALLPAPER_URL 为空、只显示 2 张内置壁纸。
+# ---
+mkdir -p "$ROOT/mobile/android/fenix"
+echo "https://assets.mozilla.net/mobile-wallpapers/android" > "$ROOT/mobile/android/fenix/.wallpaper_url"
+if [[ ! -s "$ROOT/mobile/android/fenix/.wallpaper_url" ]]; then
+  echo "::error::壁纸源文件写入失败"
+  exit 1
+fi
+echo "经典 UI：已注入远程壁纸源（assets.mozilla.net/mobile-wallpapers）"
