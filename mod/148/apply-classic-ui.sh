@@ -710,7 +710,7 @@ import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
 old = '<dimen name="browser_menu_max_width">640dp</dimen>'
-new = '<dimen name="browser_menu_max_width">280dp</dimen>'
+new = '<dimen name="browser_menu_max_width">300dp</dimen>'
 if old in t:
     p.write_text(t.replace(old, new, 1), encoding="utf-8")
     print("经典 UI：菜单宽度 dimen 收窄为 300dp")
@@ -2061,3 +2061,28 @@ if old not in t:
 p.write_text(t.replace(old, new, 1), encoding="utf-8")
 print("经典 UI：菜单整体圆角已改直角")
 PYSHAPE
+
+# ---
+# 经典 UI：顶部导航按钮行去掉附加间距，把四个按钮的空间还给内容
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MenuNavigation.kt" <<'PYNAVGAP'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+changed = False
+old_pad = ".padding(horizontal = 4.dp, vertical = 12.dp)"
+new_pad = ".padding(horizontal = 0.dp, vertical = 12.dp)"
+if old_pad in t:
+    t = t.replace(old_pad, new_pad, 1); changed = True
+old_sp = """        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.Top,"""
+new_sp = """        horizontalArrangement = Arrangement.spacedBy(0.dp),
+        verticalAlignment = Alignment.Top,"""
+if old_sp in t:
+    t = t.replace(old_sp, new_sp, 1); changed = True
+if not changed:
+    print("经典 UI：导航行间距已收紧，跳过")
+    raise SystemExit(0)
+p.write_text(t, encoding="utf-8")
+print("经典 UI：导航行水平内边距/间距已归零")
+PYNAVGAP
