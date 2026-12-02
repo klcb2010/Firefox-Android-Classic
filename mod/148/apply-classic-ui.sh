@@ -2182,3 +2182,30 @@ if old not in t:
 p.write_text(t.replace(old, new, 1), encoding="utf-8")
 print("经典 UI：WALLPAPER_URL 已硬编码为 https://assets.mozilla.net/mobile-wallpapers/android")
 PYWALL
+
+# ---
+# 经典 UI 主页：快捷方式整体下移，避开壁纸顶部亮区在毛玻璃圆底上的反光
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/ui/Homepage.kt" <<'PYTSDOWN'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+if "快捷方式整体下移" in t:
+    print("经典 UI：快捷方式已下移，跳过")
+    raise SystemExit(0)
+old = """        Spacer(Modifier.height(16.dp))
+    }
+
+    TopSites("""
+new = """        Spacer(Modifier.height(16.dp))
+    } else {
+        // 经典 UI：快捷方式整体下移，避开壁纸顶部亮区反光
+        Spacer(Modifier.height(48.dp))
+    }
+
+    TopSites("""
+if t.count(old) != 1:
+    raise SystemExit("快捷方式下移适配失败：锚点 %d 处" % t.count(old))
+p.write_text(t.replace(old, new, 1), encoding="utf-8")
+print("经典 UI：快捷方式整体下移 48dp")
+PYTSDOWN
