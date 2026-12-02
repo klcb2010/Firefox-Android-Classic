@@ -2086,3 +2086,25 @@ if not changed:
 p.write_text(t, encoding="utf-8")
 print("经典 UI：导航行水平内边距/间距已归零")
 PYNAVGAP
+
+# ---
+# 经典 UI：顶部导航按钮固定 64dp、间距 6dp，靠左紧凑，不再均分铺满贴右
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MenuNavigation.kt" <<'PYNAVFIT'
+import re, sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+if "Modifier.width(64.dp)" in t:
+    print("经典 UI：导航按钮已是紧凑固定宽，跳过")
+    raise SystemExit(0)
+t2, n = re.subn(r"modifier = Modifier\.weight\(1f\),", "modifier = Modifier.width(64.dp),", t)
+if n < 4:
+    raise SystemExit("导航按钮固定宽适配失败：权重锚点匹配 %d 次" % n)
+if "import androidx.compose.foundation.layout.width" not in t2:
+    anchor = "import androidx.compose.foundation.layout.Arrangement\n"
+    if anchor not in t2:
+        raise SystemExit("width import 锚点缺失")
+    t2 = t2.replace(anchor, anchor + "import androidx.compose.foundation.layout.width\n", 1)
+p.write_text(t2, encoding="utf-8")
+print("经典 UI：导航按钮改为固定 64dp（%d 处）" % n)
+PYNAVFIT
