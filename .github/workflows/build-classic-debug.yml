@@ -328,11 +328,6 @@ jobs:
       - name: Inject multi-locale omni.ja into APK (zh-CN)
         working-directory: mozilla-central
         shell: bash
-        env:
-          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KS_STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KS_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KS_KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -uo pipefail
           VER="$(echo "${SOURCE_REF:-}" | sed -E 's/^FIREFOX_//; s/_RELEASE$//; s/_/./g')"
@@ -371,28 +366,46 @@ jobs:
           else
             echo "::warning::zipalign not found"
           fi
+          echo "apk ready for signing: $(stat -c%s "$APK") bytes"
+
+      - name: Sign release APK
+        working-directory: mozilla-central
+        shell: bash
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KS_KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -uo pipefail
+          APK="$(ls ../apk-output/Firefox-Android-Classic-*.apk 2>/dev/null | head -1)"
+          if [[ -z "$APK" ]]; then echo "::error::APK not found for signing"; exit 1; fi
+          APK="$(realpath "$APK")"
           AS="$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}" "${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}" -maxdepth 5 -name apksigner -type f 2>/dev/null | head -1)"
-          if [[ -z "$AS" ]]; then echo "::warning::apksigner not found"; exit 0; fi
-          SIGN_ARGS=()
+          if [[ -z "$AS" ]]; then echo "::error::apksigner not found"; exit 1; fi
+          echo "apksigner: $AS"
           if [[ -n "${KS_B64:-}" ]]; then
             echo "== using repository keystore (fixed signature) =="
             printf '%s' "$KS_B64" | base64 -d > /tmp/release.keystore
-            SIGN_ARGS=(--ks /tmp/release.keystore --ks-pass "pass:${KS_STORE_PASS}" --ks-key-alias "${KS_KEY_ALIAS}" --key-pass "pass:${KS_KEY_PASS}")
+            if [[ ! -s /tmp/release.keystore ]]; then echo "::error::keystore decode failed"; exit 1; fi
+            echo "keystore: $(stat -c%s /tmp/release.keystore) bytes"
+            if ! "$AS" sign --ks /tmp/release.keystore --ks-pass "pass:${KS_STORE_PASS}" --ks-key-alias "${KS_KEY_ALIAS}" --key-pass "pass:${KS_KEY_PASS}" "$APK"; then
+              echo "::error::signing with repository keystore failed"
+              exit 1
+            fi
           else
-            echo "::warning::ANDROID_KEYSTORE_BASE64 未配置，回退 debug 签名（每次构建签名都会变，无法覆盖安装）"
+            echo "::warning::ANDROID_KEYSTORE_BASE64 未配置，回退 debug 签名（每次签名都会变，无法覆盖安装）"
             KS="$HOME/.android/debug.keystore"
             if [[ ! -f "$KS" ]]; then
               keytool -genkeypair -v -keystore "$KS" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1 || true
             fi
-            SIGN_ARGS=(--ks "$KS" --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey)
+            if ! "$AS" sign --ks "$KS" --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey "$APK"; then
+              echo "::error::debug signing failed"; exit 1
+            fi
           fi
-          if "$AS" sign "${SIGN_ARGS[@]}" "$APK"; then
-            echo "signed ok"
-          else
-            echo "::warning::apksigner failed"
-          fi
-          echo "final: $(stat -c%s "$APK") bytes"
-          "$AS" verify --print-certs "$APK" 2>/dev/null | head -5 || true
+          echo "== signature =="
+          "$AS" verify --print-certs "$APK" | head -8
+          echo "signed apk: $(stat -c%s "$APK") bytes"
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
