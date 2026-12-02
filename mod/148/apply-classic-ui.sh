@@ -2136,3 +2136,23 @@ if old not in t:
 p.write_text(t.replace(old, new, 1), encoding="utf-8")
 print("经典 UI：ETP 状态胶囊改为按计数条件渲染（图标随文字一起隐藏）")
 PYETPPILL
+
+# ---
+# 经典 UI：去除标签页概览底部的"您已受保护"卡片（不挂载 TrackersBlockedFeature）
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/ui/TabManagementFragment.kt" <<'PYETPTRAY'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+old = """        if (requireComponents.settings.showPrivacyReportInTabManager) {
+            trackersBlockedFeature.set("""
+new = """        if (false) { // classic UI: hide the tabs-tray protection card
+            trackersBlockedFeature.set("""
+if "classic UI: hide the tabs-tray protection card" in t:
+    print("经典 UI：标签概览隐私卡片已移除，跳过")
+    raise SystemExit(0)
+if old not in t:
+    raise SystemExit("标签概览隐私卡片适配失败：锚点未命中")
+p.write_text(t.replace(old, new, 1), encoding="utf-8")
+print("经典 UI：标签页概览底部隐私卡片已移除")
+PYETPTRAY
