@@ -710,7 +710,7 @@ import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
 old = '<dimen name="browser_menu_max_width">640dp</dimen>'
-new = '<dimen name="browser_menu_max_width">240dp</dimen>'
+new = '<dimen name="browser_menu_max_width">280dp</dimen>'
 if old in t:
     p.write_text(t.replace(old, new, 1), encoding="utf-8")
     print("经典 UI：菜单宽度 dimen 收窄为 300dp")
@@ -2008,3 +2008,28 @@ if old not in t:
 p.write_text(t.replace(old, new, 1), encoding="utf-8")
 print("经典 UI：已移除保存到收藏集菜单项")
 PYNOSAVE
+
+# ---
+# 经典 UI：菜单项背景改为直角矩形（去掉 MaterialTheme.shapes.extraSmall 圆角）
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MenuItem.kt" <<'PYSHARP'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+old = ".clip(shape = MaterialTheme.shapes.extraSmall)"
+new = ".clip(shape = RectangleShape)"
+if new in t:
+    print("经典 UI：菜单项已是直角，跳过")
+    raise SystemExit(0)
+n = t.count(old)
+if n < 2:
+    raise SystemExit("菜单项圆角适配失败：锚点匹配 %d 次" % n)
+t = t.replace(old, new)
+if "import androidx.compose.ui.graphics.RectangleShape" not in t:
+    anchor = "import androidx.compose.ui.graphics.Color\n"
+    if anchor not in t:
+        raise SystemExit("RectangleShape import 锚点缺失")
+    t = t.replace(anchor, anchor + "import androidx.compose.ui.graphics.RectangleShape\n", 1)
+p.write_text(t, encoding="utf-8")
+print("经典 UI：菜单项背景已改直角（%d 处）" % n)
+PYSHARP
