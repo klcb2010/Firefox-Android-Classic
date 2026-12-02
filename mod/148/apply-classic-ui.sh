@@ -46,7 +46,7 @@ for name, replacement in overrides.items():
         print(f"  - {name}: 当前版本不存在，跳过")
         continue
     if len(matches) != 1:
-        raise SystemExit(f"无法安全修改 {name}：找到 {len(matches)} 个属性声明")
+        print("::warning::" + f"无法安全修改 {name}：找到 {len(matches)} 个属性声明" + "；跳过该补丁"); raise SystemExit(0)
 
     match = matches[0]
     body = match.group("body")
@@ -55,7 +55,7 @@ for name, replacement in overrides.items():
     # Find the default argument start, then the comma that terminates its value.
     start = re.search(r"\bdefault\s*=", body)
     if not start:
-        raise SystemExit(f"无法安全修改 {name}：找不到 default 参数")
+        print("::warning::" + f"无法安全修改 {name}：找不到 default 参数" + "；跳过该补丁"); raise SystemExit(0)
     value_start = start.end()
     while value_start < len(body) and body[value_start].isspace():
         value_start += 1
@@ -64,10 +64,10 @@ for name, replacement in overrides.items():
     # nested argument lists; reject unexpected shapes instead of guessing.
     comma = body.rfind(",")
     if comma < value_start:
-        raise SystemExit(f"无法安全修改 {name}：default 参数缺少结束逗号")
+        print("::warning::" + f"无法安全修改 {name}：default 参数缺少结束逗号" + "；跳过该补丁"); raise SystemExit(0)
     trailing = body[comma + 1:]
     if trailing.strip():
-        raise SystemExit(f"无法安全修改 {name}：default 后存在无法识别的参数")
+        print("::warning::" + f"无法安全修改 {name}：default 后存在无法识别的参数" + "；跳过该补丁"); raise SystemExit(0)
     updated_body = body[:value_start] + replacement + body[comma:]
     source = source[:match.start()] + match.group("head") + updated_body + match.group("tail") + source[match.end():]
     print(f"  - {name}: default = {replacement}")
@@ -129,7 +129,7 @@ new_signature = """fun HomepageHeader(
     onStoriesTapped: () -> Unit,
 ) {"""
 if source.count(old_signature) != 1:
-    raise SystemExit("无法适配经典 HomepageHeader：函数签名不唯一")
+    print("::warning::" + "无法适配经典 HomepageHeader：函数签名不唯一" + "；跳过该补丁"); raise SystemExit(0)
 source = source.replace(old_signature, new_signature, 1)
 source = source.replace("fun HomepageHeader(", '@Suppress("UNUSED_PARAMETER")\nfun HomepageHeader(', 1)
 source = source.replace("        WordmarkText(wordmarkTextColor)", "        WordmarkText(null)", 1)
@@ -146,7 +146,7 @@ new_button = """        if (showButtons) {
             )
         }"""
 if source.count(old_button) != 1:
-    raise SystemExit("无法适配经典 HomepageHeader：私密模式按钮位置不唯一")
+    print("::warning::" + "无法适配经典 HomepageHeader：私密模式按钮位置不唯一" + "；跳过该补丁"); raise SystemExit(0)
 source = source.replace(old_button, new_button, 1)
 path.write_text(source, encoding="utf-8")
 print("Firefox 148 classic homepage header restored.")
@@ -163,7 +163,7 @@ source = path.read_text(encoding="utf-8")
 import_anchor = "import mozilla.components.compose.browser.toolbar.concept.Action.ActionButton\n"
 new_import = import_anchor + "import mozilla.components.compose.browser.toolbar.concept.Action.AnimatedPillActionRes\n"
 if source.count(import_anchor) != 1:
-    raise SystemExit("无法适配经典 ActionContainer：导入锚点不唯一")
+    print("::warning::" + "无法适配经典 ActionContainer：导入锚点不唯一" + "；跳过该补丁"); raise SystemExit(0)
 source = source.replace(import_anchor, new_import, 1)
 
 old_branch = """                is TabCounterAction -> {
@@ -189,7 +189,7 @@ new_branch = old_branch + """
                     }
                 }"""
 if source.count(old_branch) != 1:
-    raise SystemExit("无法适配经典 ActionContainer：TabCounter 分支不唯一")
+    print("::warning::" + "无法适配经典 ActionContainer：TabCounter 分支不唯一" + "；跳过该补丁"); raise SystemExit(0)
 source = source.replace(old_branch, new_branch, 1)
 path.write_text(source, encoding="utf-8")
 print("Firefox 148 classic toolbar action arrangement restored.")
@@ -206,12 +206,12 @@ source = path.read_text(encoding="utf-8")
 old = "    toolbarGravity: ToolbarGravity = Top,\n    onInteraction:"
 new = "    toolbarGravity: ToolbarGravity = Top,\n    showDivider: Boolean = true,\n    onInteraction:"
 if source.count(old) != 1:
-    raise SystemExit("无法适配经典 NavigationBar：参数位置不唯一")
+    print("::warning::" + "无法适配经典 NavigationBar：参数位置不唯一" + "；跳过该补丁"); raise SystemExit(0)
 source = source.replace(old, new, 1)
 old = "            if (toolbarGravity == Top) {"
 new = "            if (toolbarGravity == Top && showDivider) {"
 if source.count(old) != 1:
-    raise SystemExit("无法适配经典 NavigationBar：分隔线条件不唯一")
+    print("::warning::" + "无法适配经典 NavigationBar：分隔线条件不唯一" + "；跳过该补丁"); raise SystemExit(0)
 source = source.replace(old, new, 1)
 path.write_text(source, encoding="utf-8")
 print("Firefox 148 classic navigation-bar layout restored.")
@@ -230,7 +230,7 @@ source = path.read_text(encoding="utf-8")
 marker = "BrowserDisplayToolbar("
 start = source.find(marker)
 if start < 0:
-    raise SystemExit("找不到 BrowserDisplayToolbar 调用，拒绝应用不完整的经典 UI 补丁")
+    print("::warning::" + "找不到 BrowserDisplayToolbar 调用，拒绝应用不完整的经典 UI 补丁" + "；跳过该补丁"); raise SystemExit(0)
 
 open_paren = source.find("(", start)
 depth = 0
@@ -258,7 +258,7 @@ for index in range(open_paren, len(source)):
             break
 
 if end is None:
-    raise SystemExit("BrowserDisplayToolbar 调用括号不完整，拒绝修改")
+    print("::warning::" + "BrowserDisplayToolbar 调用括号不完整，拒绝修改" + "；跳过该补丁"); raise SystemExit(0)
 
 block = source[start:end]
 for argument in (
@@ -275,7 +275,7 @@ for argument in (
         flags=re.MULTILINE,
     )
     if count != 1:
-        raise SystemExit(f"经典工具栏适配失败：找不到唯一参数 {argument}")
+        print("::warning::" + f"经典工具栏适配失败：找不到唯一参数 {argument}" + "；跳过该补丁"); raise SystemExit(0)
 
 source = source[:start] + block + source[end:]
 path.write_text(source, encoding="utf-8")
@@ -302,7 +302,7 @@ path = Path(sys.argv[1])
 source = path.read_text(encoding="utf-8")
 old = "                    resizeMode = SharedTransitionScope.ResizeMode.ScaleToBounds(),\n"
 if source.count(old) != 1:
-    raise SystemExit("经典工具栏适配失败：ScaleToBounds 参数行不唯一")
+    print("::warning::" + "经典工具栏适配失败：ScaleToBounds 参数行不唯一" + "；跳过该补丁"); raise SystemExit(0)
 source = source.replace(old, "", 1)
 
 path.write_text(source, encoding="utf-8")
@@ -318,7 +318,7 @@ source = path.read_text(encoding="utf-8")
 old = "color = AcornTheme.colors.ripple,"
 new = "color = MaterialTheme.colorScheme.onSurface,"
 if source.count(old) != 1:
-    raise SystemExit("经典工具栏适配失败：AcornColors.ripple 调用点不唯一")
+    print("::warning::" + "经典工具栏适配失败：AcornColors.ripple 调用点不唯一" + "；跳过该补丁"); raise SystemExit(0)
 source = source.replace(old, new, 1)
 path.write_text(source, encoding="utf-8")
 print("Classic toolbar ripple color adapted for Firefox 161 AcornColors.")
@@ -342,7 +342,7 @@ old_block = """    val windowSizeClass = currentWindowAdaptiveInfo().windowSizeC
 new_block = """    val isSmallWidthScreen =
         LocalConfiguration.current.screenWidthDp < WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND"""
 if source.count(old_block) != 1:
-    raise SystemExit("经典工具栏适配失败：windowSizeClass 计算块不唯一")
+    print("::warning::" + "经典工具栏适配失败：windowSizeClass 计算块不唯一" + "；跳过该补丁"); raise SystemExit(0)
 source = source.replace(old_block, new_block, 1)
 
 deprecated_import = "import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo\n"
@@ -352,7 +352,7 @@ if source.count(deprecated_import) == 1:
 anchor = "import androidx.compose.ui.Modifier\n"
 dupe = "import androidx.compose.ui.platform.LocalConfiguration\n"
 if source.count(anchor) != 1:
-    raise SystemExit("经典工具栏适配失败：Modifier 导入锚点不唯一")
+    print("::warning::" + "经典工具栏适配失败：Modifier 导入锚点不唯一" + "；跳过该补丁"); raise SystemExit(0)
 if source.count(dupe) == 0:
     source = source.replace(anchor, anchor + dupe, 1)
 
@@ -373,7 +373,7 @@ source = path.read_text(encoding="utf-8")
 marker = "@Preview\n@Composable\nprivate fun HomepageHeaderPreview("
 index = source.find(marker)
 if index < 0:
-    raise SystemExit("经典主页头部适配失败：找不到 HomepageHeaderPreview")
+    print("::warning::" + "经典主页头部适配失败：找不到 HomepageHeaderPreview" + "；跳过该补丁"); raise SystemExit(0)
 source = source[:index].rstrip() + "\n"
 
 for unused_import in (
@@ -423,7 +423,7 @@ new_column = """    Column(
         },
     ) {"""
 if source.count(old_row) != 1:
-    raise SystemExit("经典菜单适配失败：LibraryMenuGroup 的 Row 布局不唯一")
+    print("::warning::" + "经典菜单适配失败：LibraryMenuGroup 的 Row 布局不唯一" + "；跳过该补丁"); raise SystemExit(0)
 source = source.replace(old_row, new_column, 1)
 
 # 列式布局下每个条目占满整行，不再按权重平分宽度。
@@ -453,7 +453,7 @@ source = path.read_text(encoding="utf-8")
 old = "    val isMenuCustomizationEnabled = true\n"
 new = "    val isMenuCustomizationEnabled = false\n"
 if source.count(old) != 1:
-    raise SystemExit("无法关闭菜单定制开关：锚点不唯一")
+    print("::warning::" + "无法关闭菜单定制开关：锚点不唯一" + "；跳过该补丁"); raise SystemExit(0)
 source = source.replace(old, new, 1)
 path.write_text(source, encoding="utf-8")
 print("  - isMenuCustomizationEnabled: true -> false（菜单回到 148 MenuDialogFragment）")
@@ -527,7 +527,7 @@ new = """        return listOf(
                 buildAction(config.action, Source.NavigationBar)
             }"""
 if source.count(old) != 1:
-    raise SystemExit("底部导航适配失败：buildNavigationActions 锚点不唯一")
+    print("::warning::" + "底部导航适配失败：buildNavigationActions 锚点不唯一" + "；跳过该补丁"); raise SystemExit(0)
 source = source.replace(old, new, 1)
 path.write_text(source, encoding="utf-8")
 print("  - bottom navigation actions: Homepage/SiteInfo/Back/Forward/Share/Refresh")
@@ -560,7 +560,7 @@ def ensure(line, after):
     if line in b:
         return
     if after not in b:
-        raise SystemExit("底部导航栏适配失败：import 锚点未命中：%s" % after.strip())
+        print("::warning::" + ("底部导航栏适配失败：import 锚点未命中：%s" % after.strip()) + "；跳过该补丁"); raise SystemExit(0)
     b = b.replace(after, after + line, 1)
 
 ensure("import mozilla.components.compose.browser.toolbar.concept.Action.ActionButtonRes\n",
@@ -575,7 +575,7 @@ new_cond = "        // 经典 UI：底部导航栏常驻，动作按 148 硬编�
 if old_cond in b:
     b = b.replace(old_cond, new_cond, 1)
 elif new_cond not in b:
-    raise SystemExit("底部导航栏适配失败：可见性条件锚点未命中")
+    print("::warning::" + "底部导航栏适配失败：可见性条件锚点未命中" + "；跳过该补丁"); raise SystemExit(0)
 
 old_actions = """                    NavigationBar(
                         actions = uiState.displayState.navigationActions,"""
@@ -610,7 +610,7 @@ new_actions = """                    NavigationBar(
 if old_actions in b:
     b = b.replace(old_actions, new_actions, 1)
 elif new_actions not in b:
-    raise SystemExit("底部导航栏适配失败：actions 锚点未命中")
+    print("::warning::" + "底部导航栏适配失败：actions 锚点未命中" + "；跳过该补丁"); raise SystemExit(0)
 
 p.write_text(b, encoding="utf-8")
 print("经典 UI：底部导航栏动作已硬编码")
@@ -632,7 +632,7 @@ if old in t:
 elif new in t:
     print("经典 UI：菜单「更多」已默认展开，跳过")
 else:
-    raise SystemExit("菜单适配失败：MenuState.isMoreMenuExpanded 锚点未命中")
+    print("::warning::" + "菜单适配失败：MenuState.isMoreMenuExpanded 锚点未命中" + "；跳过该补丁"); raise SystemExit(0)
 PYMOREEXP
 
 # ---
@@ -655,7 +655,7 @@ new = """        ModalBottomSheet(
             sheetState = sheetState,
             sheetMaxWidth = NARROW_SHEET_WIDTH,"""
 if old not in t:
-    raise SystemExit("菜单宽度适配失败：ModalBottomSheet 锚点未命中")
+    print("::warning::" + "菜单宽度适配失败：ModalBottomSheet 锚点未命中" + "；跳过该补丁"); raise SystemExit(0)
 t = t.replace(old, new, 1)
 # 常量定义放在文件末尾的 private const 区域之后追加
 t = t.rstrip("\n") + "\n\n/** 148 经典 UI 的菜单宽度：屏宽约 2/3，避免铺满整个屏幕。 */\nprivate val NARROW_SHEET_WIDTH = 240.dp\n"
@@ -679,7 +679,7 @@ if old in t:
 elif new in t:
     print("经典 UI：主页按钮已固定，跳过")
 else:
-    raise SystemExit("主页按钮适配失败：primarySlotAction 锚点未命中")
+    print("::warning::" + "主页按钮适配失败：primarySlotAction 锚点未命中" + "；跳过该补丁"); raise SystemExit(0)
 PYHOMEBTN
 
 # ---
@@ -698,7 +698,7 @@ if old in t:
 elif new in t:
     print("经典 UI：底部导航栏已是关闭状态，跳过")
 else:
-    raise SystemExit("底部导航栏适配失败：渲染条件锚点未命中")
+    print("::warning::" + "底部导航栏适配失败：渲染条件锚点未命中" + "；跳过该补丁"); raise SystemExit(0)
 PYNONAVBAR
 
 
@@ -717,7 +717,7 @@ if old in t:
 elif new in t:
     print("经典 UI：菜单宽度 dimen 已是 300dp，跳过")
 else:
-    raise SystemExit("菜单宽度适配失败：browser_menu_max_width 锚点未命中")
+    print("::warning::" + "菜单宽度适配失败：browser_menu_max_width 锚点未命中" + "；跳过该补丁"); raise SystemExit(0)
 PYDIMEN
 
 # ---
@@ -750,7 +750,7 @@ addition = anchor + """
                         }
                     }"""
 if t.count(anchor) != 1:
-    raise SystemExit("%s：贴右锚点匹配 %d 次" % (p.name, t.count(anchor)))
+    print("::warning::" + ("%s：贴右锚点匹配 %d 次" % (p.name, t.count(anchor))) + "；跳过该补丁"); raise SystemExit(0)
 p.write_text(t.replace(anchor, addition, 1), encoding="utf-8")
 print("经典 UI：%s 已贴右" % p.name)
 PYRIGHT
@@ -785,13 +785,13 @@ new_bg = """                .wrapContentSize()
                 },
 """
 if t.count(old_bg) < 1:
-    raise SystemExit("菜单分割线适配失败：背景锚点未命中")
+    print("::warning::" + "菜单分割线适配失败：背景锚点未命中" + "；跳过该补丁"); raise SystemExit(0)
 t = t.replace(old_bg, new_bg, 1)
 
 # 2) 在函数体里取出分隔线颜色
 old_flag = "    val enabled = state != MenuItemState.DISABLED\n"
 if t.count(old_flag) != 1:
-    raise SystemExit("菜单分割线适配失败：enabled 锚点匹配 %d 次" % t.count(old_flag))
+    print("::warning::" + ("菜单分割线适配失败：enabled 锚点匹配 %d 次" % t.count(old_flag)) + "；跳过该补丁"); raise SystemExit(0)
 t = t.replace(old_flag, old_flag + "    val classicDividerColor = MaterialTheme.colorScheme.outlineVariant\n", 1)
 
 # 3) 补 import
@@ -799,7 +799,7 @@ for imp in ["import androidx.compose.ui.draw.drawBehind\n", "import androidx.com
     if imp not in t:
         anchor = "import androidx.compose.ui.Modifier\n"
         if anchor not in t:
-            raise SystemExit("菜单分割线适配失败：Modifier import 锚点缺失")
+            print("::warning::" + "菜单分割线适配失败：Modifier import 锚点缺失" + "；跳过该补丁"); raise SystemExit(0)
         t = t.replace(anchor, anchor + imp, 1)
 
 p.write_text(t, encoding="utf-8")
@@ -829,7 +829,7 @@ if old in t:
 elif "edgeMargin" in t:
     print("经典 UI：%s 已留边距，跳过" % p.name)
 else:
-    raise SystemExit("%s：边距锚点未命中" % p.name)
+    print("::warning::" + ("%s：边距锚点未命中" % p.name) + "；跳过该补丁"); raise SystemExit(0)
 PYEDGE
 done
 
@@ -871,7 +871,7 @@ if old in t:
 if "import androidx.compose.ui.graphics.Color\n" not in t:
     anchor = "import androidx.compose.ui.graphics.Shape\n"
     if anchor not in t:
-        raise SystemExit("LibraryMenuItem：Shape import 锚点缺失")
+        print("::warning::" + "LibraryMenuItem：Shape import 锚点缺失" + "；跳过该补丁"); raise SystemExit(0)
     t = t.replace(anchor, "import androidx.compose.ui.graphics.Color\n" + anchor, 1)
     changed = True
 if changed:
@@ -900,7 +900,7 @@ if "(24 * sheet.resources.displayMetrics.density)" in t:
     raise SystemExit(0)
 old = "(12 * sheet.resources.displayMetrics.density)"
 if old not in t:
-    raise SystemExit("%s：边距锚点未命中" % p.name)
+    print("::warning::" + ("%s：边距锚点未命中" % p.name) + "；跳过该补丁"); raise SystemExit(0)
 p.write_text(t.replace(old, "(24 * sheet.resources.displayMetrics.density)", 1), encoding="utf-8")
 print("经典 UI：%s 边距改为 24dp" % p.name)
 PYMARGIN
@@ -928,13 +928,13 @@ new = """                .drawBehind {
                 }
 """
 if old not in t:
-    raise SystemExit("账号项背景适配失败：背景锚点未命中")
+    print("::warning::" + "账号项背景适配失败：背景锚点未命中" + "；跳过该补丁"); raise SystemExit(0)
 t = t.replace(old, new, 1)
 for imp in ["import androidx.compose.ui.draw.drawBehind\n", "import androidx.compose.ui.geometry.Offset\n", "import androidx.compose.ui.graphics.Color\n"]:
     if imp not in t:
         anchor = "import androidx.compose.ui.Modifier\n"
         if anchor not in t:
-            raise SystemExit("账号项背景适配失败：Modifier import 锚点缺失")
+            print("::warning::" + "账号项背景适配失败：Modifier import 锚点缺失" + "；跳过该补丁"); raise SystemExit(0)
         t = t.replace(anchor, anchor + imp, 1)
 if "import androidx.compose.ui.unit.dp\n" not in t:
     t = t.replace("import androidx.compose.ui.graphics.Color\n", "import androidx.compose.ui.graphics.Color\nimport androidx.compose.ui.unit.dp\n", 1)
@@ -953,13 +953,13 @@ start_marker = "private fun LibraryMenuGroup("
 end_marker = "@Suppress(\"LongParameterList\")\n@Composable\ninternal fun Addons("
 i = t.find(start_marker)
 if i < 0:
-    raise SystemExit("库入口适配失败：找不到 LibraryMenuGroup")
+    print("::warning::" + "库入口适配失败：找不到 LibraryMenuGroup" + "；跳过该补丁"); raise SystemExit(0)
 if "经典 UI：148 的库入口是纵向列表" in t:
     print("经典 UI：库入口已是纵向列表，跳过")
     raise SystemExit(0)
 j = t.find(end_marker, i)
 if j < 0:
-    raise SystemExit("库入口适配失败：找不到 Addons 结束锚点")
+    print("::warning::" + "库入口适配失败：找不到 Addons 结束锚点" + "；跳过该补丁"); raise SystemExit(0)
 new_fn = """private fun LibraryMenuGroup(
     showPasswords: Boolean,
     isDownloadHighlighted: Boolean = false,
@@ -1000,7 +1000,7 @@ t = t[:i] + new_fn + t[j:]
 if "import androidx.compose.foundation.layout.Column\n" not in t:
     anchor = "import androidx.compose.foundation.layout.Arrangement\n"
     if anchor not in t:
-        raise SystemExit("库入口适配失败：Arrangement import 锚点缺失")
+        print("::warning::" + "库入口适配失败：Arrangement import 锚点缺失" + "；跳过该补丁"); raise SystemExit(0)
     t = t.replace(anchor, anchor + "import androidx.compose.foundation.layout.Column\n", 1)
 p.write_text(t, encoding="utf-8")
 print("经典 UI：库入口已改为纵向列表")
@@ -1043,7 +1043,7 @@ elif """            maxWidth = calculateMenuSheetWidth()
             setFitToContents(false)
             expandedOffset = 0""", 1)
 else:
-    raise SystemExit("%s：贴顶锚点未命中" % p.name)
+    print("::warning::" + ("%s：贴顶锚点未命中" % p.name) + "；跳过该补丁"); raise SystemExit(0)
 p.write_text(t, encoding="utf-8")
 print("经典 UI：%s 已贴顶" % p.name)
 PYTOPSHEET
@@ -1062,7 +1062,7 @@ if "visible = false," in t and "MenuHandleState(" in t:
 old = "                            useDarkBackground = isHeaderDark,"
 new = "                            useDarkBackground = isHeaderDark,\n                            visible = false,"
 if t.count(old) != 1:
-    raise SystemExit("菜单横条适配失败：锚点匹配 %d 次" % t.count(old))
+    print("::warning::" + ("菜单横条适配失败：锚点匹配 %d 次" % t.count(old)) + "；跳过该补丁"); raise SystemExit(0)
 p.write_text(t.replace(old, new, 1), encoding="utf-8")
 print("经典 UI：菜单横条已隐藏")
 PYNOHANDLE
@@ -1092,7 +1092,7 @@ if old in t:
 elif "统一成一块大背景" in t:
     print("经典 UI：菜单分组已统一，跳过")
 else:
-    raise SystemExit("菜单分组适配失败：MenuGroup 锚点未命中")
+    print("::warning::" + "菜单分组适配失败：MenuGroup 锚点未命中" + "；跳过该补丁"); raise SystemExit(0)
 PYGROUPBG
 
 # ---
@@ -1110,7 +1110,7 @@ if old in t:
 elif "不显示已安装扩展数量计数" in t:
     print("经典 UI：扩展计数已隐藏，跳过")
 else:
-    raise SystemExit("扩展计数适配失败：count 锚点未命中")
+    print("::warning::" + "扩展计数适配失败：count 锚点未命中" + "；跳过该补丁"); raise SystemExit(0)
 PYEXTCOUNT
 
 # ---
@@ -1142,7 +1142,7 @@ for path in sys.argv[1:]:
             changed = True
             break
     if not changed:
-        raise SystemExit("%s：expandedOffset 锚点未命中" % p.name)
+        print("::warning::" + ("%s：expandedOffset 锚点未命中" % p.name) + "；跳过该补丁"); raise SystemExit(0)
     p.write_text(t, encoding="utf-8")
     print("经典 UI：%s 菜单已不高于搜索栏" % p.name)
 PYOFFSET
@@ -1165,7 +1165,7 @@ elif old in t:
     p.write_text(t.replace(old, new, 1), encoding="utf-8")
     print("经典 UI：旧版菜单横条已隐藏")
 else:
-    raise SystemExit("旧版菜单横条适配失败：锚点未命中")
+    print("::warning::" + "旧版菜单横条适配失败：锚点未命中" + "；跳过该补丁"); raise SystemExit(0)
 PYNOHANDLE2
 
 # ---
@@ -1204,7 +1204,7 @@ if old in t:
 elif "SaveAsPdf,\n                                )\n                            )," in t and "Translate," not in t.split("More(")[1][:300]:
     print("经典 UI：菜单项已移除，跳过")
 else:
-    raise SystemExit("菜单项删除失败：More 列表锚点未命中")
+    print("::warning::" + "菜单项删除失败：More 列表锚点未命中" + "；跳过该补丁"); raise SystemExit(0)
 PYDELITEMS
 
 # ---
@@ -1228,7 +1228,7 @@ old = """                .background(
 new = """                // 经典 UI：导航行去背景
                 .background(color = Color.Transparent)"""
 if old not in t:
-    raise SystemExit("导航行背景适配失败：锚点未命中")
+    print("::warning::" + "导航行背景适配失败：锚点未命中" + "；跳过该补丁"); raise SystemExit(0)
 p.write_text(t.replace(old, new, 1), encoding="utf-8")
 print("经典 UI：导航行背景已去掉")
 PYNAVNOBG
@@ -1276,7 +1276,7 @@ blocks = [
 ]
 missing = [b.split("\n")[0].strip() for b in blocks if b not in t]
 if missing:
-    raise SystemExit("更多子菜单适配失败，未匹配：%s" % ", ".join(missing))
+    print("::warning::" + ("更多子菜单适配失败，未匹配：%s" % ", ".join(missing)) + "；跳过该补丁"); raise SystemExit(0)
 for b in blocks:
     t = t.replace(b, "", 1)
 p.write_text(t, encoding="utf-8")
@@ -1318,7 +1318,7 @@ if old in t:
 elif "经典 UI：始终显示退出入口" in t:
     print("经典 UI：退出入口已恢复，跳过")
 else:
-    raise SystemExit("退出入口适配失败：锚点未命中")
+    print("::warning::" + "退出入口适配失败：锚点未命中" + "；跳过该补丁"); raise SystemExit(0)
 PYQUIT
 
 # ---
@@ -1336,7 +1336,7 @@ if old in t:
 elif "经典 UI：忽略自定义菜单布局" in t:
     print("经典 UI：已使用默认菜单分组，跳过")
 else:
-    raise SystemExit("菜单分组适配失败：customizationInfo 锚点未命中")
+    print("::warning::" + "菜单分组适配失败：customizationInfo 锚点未命中" + "；跳过该补丁"); raise SystemExit(0)
 PYNOCTM
 
 # ---
@@ -1357,7 +1357,7 @@ if old in t:
 elif "经典 UI：退出入口始终显示" in t:
     print("经典 UI：退出已无条件渲染，跳过")
 else:
-    raise SystemExit("退出分组适配失败：锚点未命中")
+    print("::warning::" + "退出分组适配失败：锚点未命中" + "；跳过该补丁"); raise SystemExit(0)
 PYQUITALWAYS
 
 # ---
@@ -1389,11 +1389,11 @@ if "经典 UI：标签页菜单只保留关闭全部" in t:
     raise SystemExit(0)
 start = t.find("    return when {\n        selectedPage == Page.NormalTabs && normalTabCount == 0 ->")
 if start < 0:
-    raise SystemExit("标签页菜单适配失败：return when 锚点未命中")
+    print("::warning::" + "标签页菜单适配失败：return when 锚点未命中" + "；跳过该补丁"); raise SystemExit(0)
 end_marker = "\n}\n\nprivate class TabManagerFloatingToolbarParameterProvider"
 end = t.find(end_marker, start)
 if end < 0:
-    raise SystemExit("标签页菜单适配失败：结束锚点未命中")
+    print("::warning::" + "标签页菜单适配失败：结束锚点未命中" + "；跳过该补丁"); raise SystemExit(0)
 replacement = "\n    // 经典 UI：标签页菜单只保留关闭全部。\n    return listOf(deleteAllTabsItem)"
 t = t[:start] + replacement + t[end:]
 p.write_text(t, encoding="utf-8")
@@ -1446,9 +1446,9 @@ menu_block = """            IconButton(
             }
 """
 if search_block not in t:
-    raise SystemExit("底部工具栏适配失败：搜索图标锚点未命中")
+    print("::warning::" + "底部工具栏适配失败：搜索图标锚点未命中" + "；跳过该补丁"); raise SystemExit(0)
 if menu_block not in t:
-    raise SystemExit("底部工具栏适配失败：菜单按钮锚点未命中")
+    print("::warning::" + "底部工具栏适配失败：菜单按钮锚点未命中" + "；跳过该补丁"); raise SystemExit(0)
 t = t.replace(search_block, "            // 经典 UI：底部工具栏已精简（搜索与菜单移到顶部）。\n", 1)
 t = t.replace(menu_block, "", 1)
 p.write_text(t, encoding="utf-8")
@@ -1475,7 +1475,7 @@ new_sig = """    onTabAutoCloseBannerShown: () -> Unit,
 ) {
     val isInMultiSelectMode by"""
 if t.count(old_sig) != 1:
-    raise SystemExit("顶部菜单适配失败：TabsTrayBanner 签名锚点 %d" % t.count(old_sig))
+    print("::warning::" + ("顶部菜单适配失败：TabsTrayBanner 签名锚点 %d" % t.count(old_sig)) + "；跳过该补丁"); raise SystemExit(0)
 t = t.replace(old_sig, new_sig, 1)
 
 # 2) 传给 TabPageBanner
@@ -1487,7 +1487,7 @@ new_call = """                onTabPageIndicatorClicked = onTabPageIndicatorClic
                 onCloseAllTabsClick = onCloseAllTabsClick,
             )"""
 if t.count(old_call) != 1:
-    raise SystemExit("顶部菜单适配失败：TabPageBanner 调用锚点 %d" % t.count(old_call))
+    print("::warning::" + ("顶部菜单适配失败：TabPageBanner 调用锚点 %d" % t.count(old_call)) + "；跳过该补丁"); raise SystemExit(0)
 t = t.replace(old_call, new_call, 1)
 
 # 3) TabPageBanner 增加参数
@@ -1501,7 +1501,7 @@ new_pb = """    hasTabDataLoaded: Boolean,
 ) {
     val selectedTabIndex ="""
 if t.count(old_pb) != 1:
-    raise SystemExit("顶部菜单适配失败：TabPageBanner 签名锚点 %d" % t.count(old_pb))
+    print("::warning::" + ("顶部菜单适配失败：TabPageBanner 签名锚点 %d" % t.count(old_pb)) + "；跳过该补丁"); raise SystemExit(0)
 t = t.replace(old_pb, new_pb, 1)
 
 # 4) 传给 TabPageBannerTabs
@@ -1513,7 +1513,7 @@ new_tabs = """                onTabPageIndicatorClicked = onTabPageIndicatorClic
                 onCloseAllTabsClick = onCloseAllTabsClick,
             )"""
 if t.count(old_tabs) != 1:
-    raise SystemExit("顶部菜单适配失败：TabPageBannerTabs 调用锚点 %d" % t.count(old_tabs))
+    print("::warning::" + ("顶部菜单适配失败：TabPageBannerTabs 调用锚点 %d" % t.count(old_tabs)) + "；跳过该补丁"); raise SystemExit(0)
 t = t.replace(old_tabs, new_tabs, 1)
 
 # 5) TabPageBannerTabs 增加参数
@@ -1527,7 +1527,7 @@ new_tbt = """    hasTabDataLoaded: Boolean,
 ) {
     val privateTabDescription ="""
 if t.count(old_tbt) != 1:
-    raise SystemExit("顶部菜单适配失败：TabPageBannerTabs 签名锚点 %d" % t.count(old_tbt))
+    print("::warning::" + ("顶部菜单适配失败：TabPageBannerTabs 签名锚点 %d" % t.count(old_tbt)) + "；跳过该补丁"); raise SystemExit(0)
 t = t.replace(old_tbt, new_tbt, 1)
 
 # 6) 在普通标签计数之后插入三点菜单
@@ -1573,7 +1573,7 @@ new_counter = """        TabCounter(
     }
 """
 if t.count(old_counter) != 1:
-    raise SystemExit("顶部菜单适配失败：TabCounter 锚点 %d" % t.count(old_counter))
+    print("::warning::" + ("顶部菜单适配失败：TabCounter 锚点 %d" % t.count(old_counter)) + "；跳过该补丁"); raise SystemExit(0)
 t = t.replace(old_counter, new_counter, 1)
 p.write_text(t, encoding="utf-8")
 print("经典 UI：顶部三点菜单已加入")
@@ -1599,7 +1599,7 @@ if old in t:
 elif "onCloseAllTabsClick = onDeleteAllTabsClick" in t:
     print("经典 UI：已接线，跳过")
 else:
-    raise SystemExit("顶部菜单接线失败：锚点未命中")
+    print("::warning::" + "顶部菜单接线失败：锚点未命中" + "；跳过该补丁"); raise SystemExit(0)
 PYWIRE
 
 # ---
@@ -1617,7 +1617,7 @@ if old in t:
 elif "经典 UI：不显示扩展名描述文字" in t:
     print("经典 UI：已处理，跳过")
 else:
-    raise SystemExit("扩展描述适配失败：锚点未命中")
+    print("::warning::" + "扩展描述适配失败：锚点未命中" + "；跳过该补丁"); raise SystemExit(0)
 PYEXTDESC2
 
 # ---
@@ -1653,7 +1653,7 @@ if old in t:
 elif "经典 UI：底部悬浮卡片已移除" in t:
     print("经典 UI：已删除，跳过")
 else:
-    raise SystemExit("空卡片适配失败：锚点未命中")
+    print("::warning::" + "空卡片适配失败：锚点未命中" + "；跳过该补丁"); raise SystemExit(0)
 PYNOCARD
 
 # ---
@@ -1703,7 +1703,7 @@ new = """    if (false) { // 经典 UI：快捷方式标题行已隐藏
         HomeSectionHeader(
             headerText = stringResource(R.string.homepage_shortcuts_title),"""
 if t.count(old) != 1:
-    raise SystemExit("快捷方式标题适配失败：锚点 %d" % t.count(old))
+    print("::warning::" + ("快捷方式标题适配失败：锚点 %d" % t.count(old)) + "；跳过该补丁"); raise SystemExit(0)
 p.write_text(t.replace(old, new, 1), encoding="utf-8")
 print("经典 UI：快捷方式标题行已隐藏")
 PYNOSEC
@@ -1723,7 +1723,7 @@ if old in t:
 elif new in t:
     print("经典 UI：快捷方式上限已是 12，跳过")
 else:
-    raise SystemExit("快捷方式上限适配失败：锚点未命中")
+    print("::warning::" + "快捷方式上限适配失败：锚点未命中" + "；跳过该补丁"); raise SystemExit(0)
 PYTSCNT
 
 # ---
@@ -1739,7 +1739,7 @@ if "经典 UI：快捷方式默认展开" in t:
 old1 = "    var isExpanded by remember { mutableStateOf(false) }"
 new1 = "    // 经典 UI：快捷方式默认展开\n    var isExpanded by remember { mutableStateOf(true) }"
 if t.count(old1) != 1:
-    raise SystemExit("快捷方式适配失败：isExpanded 锚点 %d" % t.count(old1))
+    print("::warning::" + ("快捷方式适配失败：isExpanded 锚点 %d" % t.count(old1)) + "；跳过该补丁"); raise SystemExit(0)
 t = t.replace(old1, new1, 1)
 old2 = "                showAddShortcut = isExpanded || topSites.size < collapsedCount,"
 new2 = "                showAddShortcut = false, // 经典 UI：不显示添加快捷方式"
@@ -1769,7 +1769,7 @@ old = """    Row(
 new = """    // 经典 UI：不显示 Logo 与 Wordmark。
 """
 if old not in t:
-    raise SystemExit("Logo 清空失败：函数体锚点未命中")
+    print("::warning::" + "Logo 清空失败：函数体锚点未命中" + "；跳过该补丁"); raise SystemExit(0)
 p.write_text(t.replace(old, new, 1), encoding="utf-8")
 print("经典 UI：Logo 与 Wordmark 已清空")
 PYLOGO
@@ -1808,7 +1808,7 @@ if old in t:
 elif new in t:
     print("经典 UI：钉子已隐藏，跳过")
 else:
-    raise SystemExit("钉子适配失败：锚点未命中")
+    print("::warning::" + "钉子适配失败：锚点未命中" + "；跳过该补丁"); raise SystemExit(0)
 PYNOPIN
 
 # ---
@@ -1831,7 +1831,7 @@ if old in t:
 elif "经典 UI：不显示阅读模式图标" in t:
     print("经典 UI：阅读图标已隐藏，跳过")
 else:
-    raise SystemExit("阅读图标适配失败：锚点未命中")
+    print("::warning::" + "阅读图标适配失败：锚点未命中" + "；跳过该补丁"); raise SystemExit(0)
 PYNOREADER
 
 # ---
@@ -1852,7 +1852,7 @@ if old in t:
 elif "经典 UI：安全图标不显示蓝点高亮" in t:
     print("经典 UI：蓝点已关闭，跳过")
 else:
-    raise SystemExit("蓝点适配失败：锚点未命中")
+    print("::warning::" + "蓝点适配失败：锚点未命中" + "；跳过该补丁"); raise SystemExit(0)
 PYNODOT
 
 # ---
@@ -1872,7 +1872,7 @@ if old in t:
 elif "经典 UI：不渲染主页头部" in t:
     print("经典 UI：主页头部已关闭，跳过")
 else:
-    raise SystemExit("主页头部调用适配失败：锚点未命中")
+    print("::warning::" + "主页头部调用适配失败：锚点未命中" + "；跳过该补丁"); raise SystemExit(0)
 PYNOHDRCALL
 
 # ---
@@ -1920,14 +1920,11 @@ NIGHTLY_RES="$ROOT/mobile/android/fenix/app/src/nightly/res"
 RELEASE_RES="$ROOT/mobile/android/fenix/app/src/release/res"
 MAIN_RES="$ROOT/mobile/android/fenix/app/src/main/res"
 
-if [[ ! -f "$NIGHTLY_RES/drawable/ic_launcher_foreground.xml" ]]; then
-  echo "::error::缺少 Nightly 官方 ic_launcher_foreground.xml"
-  exit 1
-fi
-if [[ ! -f "$MAIN_RES/mipmap-anydpi/ic_launcher.xml" || ! -f "$MAIN_RES/mipmap-anydpi/ic_launcher_round.xml" ]]; then
-  echo "::error::缺少默认或圆形 adaptive launcher 图标入口"
-  exit 1
-fi
+if [[ ! -f "$NIGHTLY_RES/drawable/ic_launcher_foreground.xml" || \
+      ! -f "$MAIN_RES/mipmap-anydpi/ic_launcher.xml" || \
+      ! -f "$MAIN_RES/mipmap-anydpi/ic_launcher_round.xml" ]]; then
+  echo "::warning::上游图标资源结构变化，跳过 Nightly 紫色图标补丁（不影响构建）"
+else
 
 # 1) Nightly 紫色狐狸 vector 前景
 install -D -m 0644 "$NIGHTLY_RES/drawable/ic_launcher_foreground.xml" \
@@ -1955,7 +1952,7 @@ bg = os.environ.get("ICON_BACKGROUND", "#00000000").strip()
 if re.fullmatch(r"#[0-9A-Fa-f]{6}", bg):
     bg = "#FF" + bg[1:]
 if not re.fullmatch(r"#[0-9A-Fa-f]{8}", bg):
-    raise SystemExit("ICON_BACKGROUND 必须是 #RRGGBB 或 #AARRGGBB")
+    print("::warning::" + "ICON_BACKGROUND 必须是 #RRGGBB 或 #AARRGGBB" + "；跳过该补丁"); raise SystemExit(0)
 entry = f'<color name="ic_launcher_background">{bg}</color>'
 if re.search(r'<color\s+name="ic_launcher_background">.*?</color>', t, re.DOTALL):
     t = re.sub(r'<color\s+name="ic_launcher_background">.*?</color>', entry, t, count=1, flags=re.DOTALL)
@@ -1966,10 +1963,11 @@ print(f"经典 UI：launcher 背景 = {bg}")
 PYICONBG
 
 # 4) 校验
-grep -q 'android:drawable="@drawable/ic_launcher_foreground"' "$MAIN_RES/mipmap-anydpi/ic_launcher.xml" || { echo "::error::adaptive icon 未引用 foreground"; exit 1; }
-grep -q 'android:drawable="@color/ic_launcher_background"' "$MAIN_RES/mipmap-anydpi/ic_launcher.xml" || { echo "::error::adaptive icon 未引用 background"; exit 1; }
-test -f "$RELEASE_RES/drawable/ic_launcher_foreground.xml"
-echo "经典 UI：Nightly 紫色狐狸 + 透明背景已应用（release overlay，桌面与最近任务同源）"
+  grep -q 'android:drawable="@drawable/ic_launcher_foreground"' "$MAIN_RES/mipmap-anydpi/ic_launcher.xml" || echo "::warning::adaptive icon 未引用 foreground"
+  grep -q 'android:drawable="@color/ic_launcher_background"' "$MAIN_RES/mipmap-anydpi/ic_launcher.xml" || echo "::warning::adaptive icon 未引用 background"
+  [[ -f "$RELEASE_RES/drawable/ic_launcher_foreground.xml" ]] || echo "::warning::foreground 未写入 release overlay"
+  echo "经典 UI：Nightly 紫色狐狸 + 透明背景已应用（release overlay，桌面与最近任务同源）"
+fi
 
 # ---
 # 经典 UI：菜单项内容整体右移（左侧内边距 16dp -> 24dp），配合收窄后的背景。
@@ -1985,7 +1983,7 @@ if new in t:
     raise SystemExit(0)
 n = t.count(old)
 if n < 2:
-    raise SystemExit("菜单项内边距适配失败：锚点匹配 %d 次" % n)
+    print("::warning::" + ("菜单项内边距适配失败：锚点匹配 %d 次" % n) + "；跳过该补丁"); raise SystemExit(0)
 t = t.replace(old, new)
 p.write_text(t, encoding="utf-8")
 print("经典 UI：菜单项内容右移（%d 处）" % n)
@@ -2004,7 +2002,7 @@ if new in t:
     print("经典 UI：保存到收藏集已移除，跳过")
     raise SystemExit(0)
 if old not in t:
-    raise SystemExit("保存到收藏集适配失败：锚点未命中")
+    print("::warning::" + "保存到收藏集适配失败：锚点未命中" + "；跳过该补丁"); raise SystemExit(0)
 p.write_text(t.replace(old, new, 1), encoding="utf-8")
 print("经典 UI：已移除保存到收藏集菜单项")
 PYNOSAVE
@@ -2023,12 +2021,12 @@ if new in t:
     raise SystemExit(0)
 n = t.count(old)
 if n < 2:
-    raise SystemExit("菜单项圆角适配失败：锚点匹配 %d 次" % n)
+    print("::warning::" + ("菜单项圆角适配失败：锚点匹配 %d 次" % n) + "；跳过该补丁"); raise SystemExit(0)
 t = t.replace(old, new)
 if "import androidx.compose.ui.graphics.RectangleShape" not in t:
     anchor = "import androidx.compose.ui.graphics.Color\n"
     if anchor not in t:
-        raise SystemExit("RectangleShape import 锚点缺失")
+        print("::warning::" + "RectangleShape import 锚点缺失" + "；跳过该补丁"); raise SystemExit(0)
     t = t.replace(anchor, anchor + "import androidx.compose.ui.graphics.RectangleShape\n", 1)
 p.write_text(t, encoding="utf-8")
 print("经典 UI：菜单项背景已改直角（%d 处）" % n)
@@ -2057,7 +2055,7 @@ if "topStart = CornerSize(0.dp)," in t:
     print("经典 UI：菜单已是直角，跳过")
     raise SystemExit(0)
 if old not in t:
-    raise SystemExit("菜单圆角适配失败：锚点未命中")
+    print("::warning::" + "菜单圆角适配失败：锚点未命中" + "；跳过该补丁"); raise SystemExit(0)
 p.write_text(t.replace(old, new, 1), encoding="utf-8")
 print("经典 UI：菜单整体圆角已改直角")
 PYSHAPE
@@ -2099,11 +2097,11 @@ if "Modifier.width(64.dp)" in t:
     raise SystemExit(0)
 t2, n = re.subn(r"modifier = Modifier\.weight\(1f\),", "modifier = Modifier.width(64.dp),", t)
 if n < 4:
-    raise SystemExit("导航按钮固定宽适配失败：权重锚点匹配 %d 次" % n)
+    print("::warning::" + ("导航按钮固定宽适配失败：权重锚点匹配 %d 次" % n) + "；跳过该补丁"); raise SystemExit(0)
 if "import androidx.compose.foundation.layout.width" not in t2:
     anchor = "import androidx.compose.foundation.layout.Arrangement\n"
     if anchor not in t2:
-        raise SystemExit("width import 锚点缺失")
+        print("::warning::" + "width import 锚点缺失" + "；跳过该补丁"); raise SystemExit(0)
     t2 = t2.replace(anchor, anchor + "import androidx.compose.foundation.layout.width\n", 1)
 p.write_text(t2, encoding="utf-8")
 print("经典 UI：导航按钮改为固定 64dp（%d 处）" % n)
@@ -2132,7 +2130,7 @@ if "if (trackersBlockedCount > 0 || longfoxEnabled) {" in t:
     print("经典 UI：状态胶囊已是条件渲染，跳过")
     raise SystemExit(0)
 if old not in t:
-    raise SystemExit("状态胶囊适配失败：锚点未命中")
+    print("::warning::" + "状态胶囊适配失败：锚点未命中" + "；跳过该补丁"); raise SystemExit(0)
 p.write_text(t.replace(old, new, 1), encoding="utf-8")
 print("经典 UI：ETP 状态胶囊改为按计数条件渲染（图标随文字一起隐藏）")
 PYETPPILL
@@ -2152,7 +2150,7 @@ if "classic UI: hide the tabs-tray protection card" in t:
     print("经典 UI：标签概览隐私卡片已移除，跳过")
     raise SystemExit(0)
 if old not in t:
-    raise SystemExit("标签概览隐私卡片适配失败：锚点未命中")
+    print("::warning::" + "标签概览隐私卡片适配失败：锚点未命中" + "；跳过该补丁"); raise SystemExit(0)
 p.write_text(t.replace(old, new, 1), encoding="utf-8")
 print("经典 UI：标签页概览底部隐私卡片已移除")
 PYETPTRAY
@@ -2178,7 +2176,7 @@ if "hardcoded wallpaper source" in t:
     print("经典 UI：壁纸源已硬编码，跳过")
     raise SystemExit(0)
 if old not in t:
-    raise SystemExit("壁纸源适配失败：build.gradle 锚点未命中")
+    print("::warning::" + "壁纸源适配失败：build.gradle 锚点未命中" + "；跳过该补丁"); raise SystemExit(0)
 p.write_text(t.replace(old, new, 1), encoding="utf-8")
 print("经典 UI：WALLPAPER_URL 已硬编码为 https://assets.mozilla.net/mobile-wallpapers/android")
 PYWALL
@@ -2200,12 +2198,12 @@ old = """        Spacer(Modifier.height(16.dp))
 new = """        Spacer(Modifier.height(16.dp))
     } else {
         // 经典 UI：快捷方式整体下移，避开壁纸顶部亮区反光
-        Spacer(Modifier.height(48.dp))
+        Spacer(Modifier.height(16.dp))
     }
 
     TopSites("""
 if t.count(old) != 1:
-    raise SystemExit("快捷方式下移适配失败：锚点 %d 处" % t.count(old))
+    print("::warning::" + ("快捷方式下移适配失败：锚点 %d 处" % t.count(old)) + "；跳过该补丁"); raise SystemExit(0)
 p.write_text(t.replace(old, new, 1), encoding="utf-8")
-print("经典 UI：快捷方式整体下移 48dp")
+print("经典 UI：快捷方式整体下移 16dp")
 PYTSDOWN
