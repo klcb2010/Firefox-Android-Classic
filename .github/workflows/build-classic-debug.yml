@@ -328,6 +328,11 @@ jobs:
       - name: Inject multi-locale omni.ja into APK (zh-CN)
         working-directory: mozilla-central
         shell: bash
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KS_KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -uo pipefail
           VER="$(echo "${SOURCE_REF:-}" | sed -E 's/^FIREFOX_//; s/_RELEASE$//; s/_/./g')"
@@ -367,12 +372,21 @@ jobs:
             echo "::warning::zipalign not found"
           fi
           AS="$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}" "${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}" -maxdepth 5 -name apksigner -type f 2>/dev/null | head -1)"
-          KS="$HOME/.android/debug.keystore"
           if [[ -z "$AS" ]]; then echo "::warning::apksigner not found"; exit 0; fi
-          if [[ ! -f "$KS" ]]; then
-            keytool -genkeypair -v -keystore "$KS" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1 || true
+          SIGN_ARGS=()
+          if [[ -n "${KS_B64:-}" ]]; then
+            echo "== using repository keystore (fixed signature) =="
+            printf '%s' "$KS_B64" | base64 -d > /tmp/release.keystore
+            SIGN_ARGS=(--ks /tmp/release.keystore --ks-pass "pass:${KS_STORE_PASS}" --ks-key-alias "${KS_KEY_ALIAS}" --key-pass "pass:${KS_KEY_PASS}")
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 未配置，回退 debug 签名（每次构建签名都会变，无法覆盖安装）"
+            KS="$HOME/.android/debug.keystore"
+            if [[ ! -f "$KS" ]]; then
+              keytool -genkeypair -v -keystore "$KS" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1 || true
+            fi
+            SIGN_ARGS=(--ks "$KS" --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey)
           fi
-          if "$AS" sign --ks "$KS" --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey "$APK"; then
+          if "$AS" sign "${SIGN_ARGS[@]}" "$APK"; then
             echo "signed ok"
           else
             echo "::warning::apksigner failed"
