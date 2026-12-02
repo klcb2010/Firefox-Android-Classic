@@ -2108,3 +2108,43 @@ if "import androidx.compose.foundation.layout.width" not in t2:
 p.write_text(t2, encoding="utf-8")
 print("经典 UI：导航按钮改为固定 64dp（%d 处）" % n)
 PYNAVFIT
+
+# ---
+# 经典 UI：去除标签页概览底部的"您已受保护"卡片（不挂载 TrackersBlockedFeature）
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/ui/TabManagementFragment.kt" <<'PYETPTRAY'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+old = """        if (requireComponents.settings.showPrivacyReportInTabManager) {
+            trackersBlockedFeature.set("""
+new = """        if (false) { // classic UI: no "You're protected" card in tabs tray
+            trackersBlockedFeature.set("""
+if "classic UI: no \"You're protected\" card in tabs tray" in t:
+    print("经典 UI：标签概览隐私卡片已移除，跳过")
+    raise SystemExit(0)
+if old not in t:
+    raise SystemExit("标签概览隐私卡片适配失败：锚点未命中")
+p.write_text(t.replace(old, new, 1), encoding="utf-8")
+print("经典 UI：标签页概览底部隐私卡片已移除")
+PYETPTRAY
+
+# ---
+# 经典 UI：ETP 面板中未拦截任何跟踪器时的"您已受保护"文案置空（其他地方一并去除）
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/trackingprotection/TrackersBlockedCard.kt" <<'PYETPCARD'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+old = """                } else {
+                    stringResource(R.string.trackers_blocked_empty)
+                },"""
+new = """                } else {
+                    ""
+                },"""
+if old not in t:
+    print("经典 UI：TrackersBlockedCard 已是空文案或锚点变化，跳过")
+    raise SystemExit(0)
+p.write_text(t.replace(old, new, 1), encoding="utf-8")
+print("经典 UI：ETP 面板\"您已受保护\"文案已置空")
+PYETPCARD
