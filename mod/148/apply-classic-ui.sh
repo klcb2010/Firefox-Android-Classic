@@ -2158,14 +2158,27 @@ print("经典 UI：标签页概览底部隐私卡片已移除")
 PYETPTRAY
 
 # ---
-# 经典 UI：注入远程壁纸源。
-# 官方构建由 Taskcluster 从 secret 注入 .wallpaper_url，开源构建缺失该文件，
-# 导致 BuildConfig.WALLPAPER_URL 为空、只显示 2 张内置壁纸。
+# 经典 UI：硬编码壁纸源。
+# 官方由 Taskcluster secure 文件注入 .wallpaper_url；开源构建缺该文件，
+# 且 mach gradle 的 rootDir 不确定，改用直接改写 app/build.gradle。
 # ---
-mkdir -p "$ROOT/mobile/android/fenix"
-echo "https://assets.mozilla.net/mobile-wallpapers/android" > "$ROOT/mobile/android/fenix/.wallpaper_url"
-if [[ ! -s "$ROOT/mobile/android/fenix/.wallpaper_url" ]]; then
-  echo "::error::壁纸源文件写入失败"
-  exit 1
-fi
-echo "经典 UI：已注入远程壁纸源（assets.mozilla.net/mobile-wallpapers）"
+python3 - "$ROOT/mobile/android/fenix/app/build.gradle" <<'PYWALL'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+old = """    try {
+        def token = new File("${rootDir}/.wallpaper_url").text.trim()
+        buildConfigField 'String', 'WALLPAPER_URL', '"' + token + '"'
+    } catch (FileNotFoundException ignored) {
+        buildConfigField 'String', 'WALLPAPER_URL', '""'
+    }"""
+new = """    // classic UI: hardcoded wallpaper source (upstream injects via .wallpaper_url)
+    buildConfigField 'String', 'WALLPAPER_URL', '"https://assets.mozilla.net/mobile-wallpapers/android"'"""
+if "hardcoded wallpaper source" in t:
+    print("经典 UI：壁纸源已硬编码，跳过")
+    raise SystemExit(0)
+if old not in t:
+    raise SystemExit("壁纸源适配失败：build.gradle 锚点未命中")
+p.write_text(t.replace(old, new, 1), encoding="utf-8")
+print("经典 UI：WALLPAPER_URL 已硬编码为 https://assets.mozilla.net/mobile-wallpapers/android")
+PYWALL
