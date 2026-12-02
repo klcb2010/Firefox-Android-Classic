@@ -231,48 +231,6 @@ jobs:
           echo "::error::GeckoView build failed after 3 attempts."
           exit 1
 
-      - name: Swap in multi-locale Gecko omni.ja (zh-CN)
-        working-directory: mozilla-central
-        shell: bash
-        run: |
-          set -uo pipefail
-          VER="$(echo "${SOURCE_REF:-}" | sed -E 's/^FIREFOX_//; s/_RELEASE$//; s/_/./g')"
-          echo "upstream version: $VER"
-          MULTI_URL="https://archive.mozilla.org/pub/fenix/releases/${VER}/android/fenix-${VER}-android-arm64-v8a/fenix-${VER}.multi.android-arm64-v8a.apk"
-          echo "multi apk: $MULTI_URL"
-          OMNI=/tmp/multi_omni.ja
-          rm -f "$OMNI"
-          for i in 1 2 3; do
-            if curl -fsSL --max-time 900 -o /tmp/multi.apk "$MULTI_URL"; then
-              if unzip -p /tmp/multi.apk assets/omni.ja > "$OMNI" 2>/dev/null; then
-                if [[ "$(stat -c%s "$OMNI")" -gt 10000000 ]]; then break; fi
-              fi
-            fi
-            echo "::warning::multi apk fetch attempt $i failed"
-            sleep 15
-          done
-          echo "fetched omni.ja: $(stat -c%s "$OMNI" 2>/dev/null || echo 0) bytes"
-          echo "== all omni.ja in tree =="
-          find . -name 'omni.ja' -not -path '*/node_modules/*' -printf '%p %s\n' 2>/dev/null | head -30
-          OMNI_SIZE="$(stat -c%s "$OMNI" 2>/dev/null || echo 0)"
-          if [[ "$OMNI_SIZE" -lt 10000000 ]]; then
-            echo "::warning::multi omni.ja unavailable ($OMNI_SIZE bytes); skip swap"
-          elif ! unzip -l "$OMNI" > /dev/null 2>&1; then
-            echo "::warning::multi omni.ja is not a readable zip; skip swap"
-          else
-            echo "== replacing dist omni.ja =="
-            n=0
-            while IFS= read -r f; do
-              if cp -f "$OMNI" "$f"; then
-                echo "replaced $f ($(stat -c%s "$f") bytes)"
-                n=$((n+1))
-              fi
-            done < <(find . -name 'omni.ja' -path '*dist*' -print 2>/dev/null)
-            echo "replaced count: $n"
-            if [[ "$n" -eq 0 ]]; then echo "::warning::no dist omni.ja replaced"; fi
-          fi
-          rm -f /tmp/multi.apk
-
       - name: Inject wallpaper source into every gradle rootDir candidate
         working-directory: mozilla-central
         shell: bash
@@ -372,7 +330,23 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
+          VER="$(echo "${SOURCE_REF:-}" | sed -E 's/^FIREFOX_//; s/_RELEASE$//; s/_/./g')"
+          MULTI_URL="https://archive.mozilla.org/pub/fenix/releases/${VER}/android/fenix-${VER}-android-arm64-v8a/fenix-${VER}.multi.android-arm64-v8a.apk"
           OMNI=/tmp/multi_omni.ja
+          echo "upstream version: $VER"
+          echo "multi apk: $MULTI_URL"
+          rm -f "$OMNI"
+          for i in 1 2 3; do
+            if curl -fsSL --max-time 900 -o /tmp/multi.apk "$MULTI_URL"; then
+              if unzip -p /tmp/multi.apk assets/omni.ja > "$OMNI" 2>/dev/null; then
+                if [[ "$(stat -c%s "$OMNI")" -gt 10000000 ]]; then break; fi
+              fi
+            fi
+            echo "::warning::multi apk fetch attempt $i failed"
+            sleep 15
+          done
+          echo "fetched omni.ja: $(stat -c%s "$OMNI" 2>/dev/null || echo 0) bytes"
+          rm -f /tmp/multi.apk
           APK="$(ls ../apk-output/Firefox-Android-Classic-*.apk 2>/dev/null | head -1)"
           if [[ -z "$APK" ]]; then echo "::warning::APK missing; skip"; exit 0; fi
           APK="$(realpath "$APK")"
