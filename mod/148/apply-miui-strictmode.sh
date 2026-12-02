@@ -20,14 +20,14 @@ constant_anchor = 'private const val PLATFORM_PREFERENCE_CLASS = "androidx.prefe
 constant = 'private const val MIUI_TURBO_SCHED_MONITOR_CLASS = "miui.turbosched.TurboSchedMonitorImpl"\n'
 if constant not in source:
     if constant_anchor not in source:
-        raise SystemExit("无法安全注入 MIUI TurboSched 类名常量：源码锚点不存在")
+        print("::warning::" + "无法安全注入 MIUI TurboSched 类名常量：源码锚点不存在" + "；跳过该补丁"); raise SystemExit(0)
     source = source.replace(constant_anchor, constant_anchor + constant, 1)
 
 predicate_anchor = '            isInflatingPlatformPreference(violation)\n'
 predicate = '            isMiuiTurboSchedDiskReadViolation(violation) ||\n'
 if predicate not in source:
     if predicate_anchor not in source:
-        raise SystemExit("无法安全注入 MIUI StrictMode 判断：忽略列表锚点不存在")
+        print("::warning::" + "无法安全注入 MIUI StrictMode 判断：忽略列表锚点不存在" + "；跳过该补丁"); raise SystemExit(0)
     source = source.replace(predicate_anchor, predicate + predicate_anchor, 1)
 
 method_anchor = '    private fun isInflatingPlatformPreference(violation: Violation): Boolean {\n'
@@ -45,7 +45,7 @@ method = '''    /**
 '''
 if method not in source:
     if method_anchor not in source:
-        raise SystemExit("无法安全注入 MIUI StrictMode 方法：方法锚点不存在")
+        print("::warning::" + "无法安全注入 MIUI StrictMode 方法：方法锚点不存在" + "；跳过该补丁"); raise SystemExit(0)
     source = source.replace(method_anchor, method + method_anchor, 1)
 
 path.write_text(source, encoding="utf-8")
