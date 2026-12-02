@@ -254,7 +254,9 @@ jobs:
           set -uo pipefail
           for attempt in 1 2 3; do
             echo "::group::Fenix APK build attempt $attempt/3"
-            if ./mach gradle fenix:assembleRelease -PdisableOptimization -x lintVitalAnalyzeRelease -x lintVitalRelease --stacktrace; then
+            # 第一次跳过 lint；若上游 lint 任务名变化导致失败，后续尝试去掉该参数
+            if [[ "$attempt" -eq 1 ]]; then EXTRA="-x lintVitalAnalyzeRelease -x lintVitalRelease"; else EXTRA=""; fi
+            if ./mach gradle fenix:assembleRelease -PdisableOptimization $EXTRA --stacktrace; then
               echo "::endgroup::"
               exit 0
             else
