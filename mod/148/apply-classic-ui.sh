@@ -710,7 +710,7 @@ import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
 old = '<dimen name="browser_menu_max_width">640dp</dimen>'
-new = '<dimen name="browser_menu_max_width">300dp</dimen>'
+new = '<dimen name="browser_menu_max_width">240dp</dimen>'
 if old in t:
     p.write_text(t.replace(old, new, 1), encoding="utf-8")
     print("经典 UI：菜单宽度 dimen 收窄为 300dp")
@@ -881,30 +881,6 @@ else:
     print("经典 UI：库入口背景已处理过，跳过")
 PYLIBBG
 
-# ---
-# 经典 UI：菜单顶部的后退/前进/分享/刷新收紧排列，不再等分铺满。
-# ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MenuNavigation.kt" <<'PYNAVTIGHT'
-import sys, pathlib
-p = pathlib.Path(sys.argv[1])
-t = p.read_text(encoding="utf-8")
-if "Modifier.width(64.dp)" in t:
-    print("经典 UI：导航按钮已收紧，跳过")
-    raise SystemExit(0)
-n = t.count("            modifier = Modifier.weight(1f),")
-if n < 3:
-    raise SystemExit("导航按钮适配失败：weight 锚点匹配 %d 次" % n)
-t = t.replace("            modifier = Modifier.weight(1f),", "            modifier = Modifier.width(64.dp),")
-t = t.replace("        horizontalArrangement = Arrangement.spacedBy(4.dp),",
-              "        horizontalArrangement = Arrangement.Center,")
-if "import androidx.compose.foundation.layout.width\n" not in t:
-    anchor = "import androidx.compose.foundation.layout.padding\n"
-    if anchor not in t:
-        raise SystemExit("导航按钮适配失败：padding import 锚点缺失")
-    t = t.replace(anchor, anchor + "import androidx.compose.foundation.layout.width\n", 1)
-p.write_text(t, encoding="utf-8")
-print("经典 UI：导航按钮已收紧（%d 处）" % n)
-PYNAVTIGHT
 
 # ---
 # 经典 UI：菜单右侧留白加大到 24dp，避免看起来超出屏幕。
@@ -1994,3 +1970,41 @@ grep -q 'android:drawable="@drawable/ic_launcher_foreground"' "$MAIN_RES/mipmap-
 grep -q 'android:drawable="@color/ic_launcher_background"' "$MAIN_RES/mipmap-anydpi/ic_launcher.xml" || { echo "::error::adaptive icon 未引用 background"; exit 1; }
 test -f "$RELEASE_RES/drawable/ic_launcher_foreground.xml"
 echo "经典 UI：Nightly 紫色狐狸 + 透明背景已应用（release overlay，桌面与最近任务同源）"
+
+# ---
+# 经典 UI：菜单项内容整体右移（左侧内边距 16dp -> 24dp），配合收窄后的背景。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MenuItem.kt" <<'PYMENUPAD'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+old = ".padding(horizontal = 16.dp, vertical = 8.dp),"
+new = ".padding(start = 24.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),"
+if new in t:
+    print("经典 UI：菜单项内边距已右移，跳过")
+    raise SystemExit(0)
+n = t.count(old)
+if n < 2:
+    raise SystemExit("菜单项内边距适配失败：锚点匹配 %d 次" % n)
+t = t.replace(old, new)
+p.write_text(t, encoding="utf-8")
+print("经典 UI：菜单项内容右移（%d 处）" % n)
+PYMENUPAD
+
+# ---
+# 经典 UI：移除"保存到收藏集"菜单项（showSaveToCollection 恒 false）
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuDialogFragment.kt" <<'PYNOSAVE'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+old = "showSaveToCollection = settings.collections,"
+new = "showSaveToCollection = false,"
+if new in t:
+    print("经典 UI：保存到收藏集已移除，跳过")
+    raise SystemExit(0)
+if old not in t:
+    raise SystemExit("保存到收藏集适配失败：锚点未命中")
+p.write_text(t.replace(old, new, 1), encoding="utf-8")
+print("经典 UI：已移除保存到收藏集菜单项")
+PYNOSAVE
