@@ -66,11 +66,16 @@ jobs:
             [[ -z "$MAJOR" ]] && MAJOR=161
           fi
           LATEST="$(git tag -l "Firefox-Android-Classic-${MAJOR}.*" | sed 's|Firefox-Android-Classic-||' | grep -E "^${MAJOR}\.[0-9]+$" | sort -V | tail -1 || true)"
+          # 补丁号统一三位数区间（>=100），保证按小数比较时也是递增的
           if [[ -z "$LATEST" ]]; then
-            NEXT="${MAJOR}.0"
+            NEXT="${MAJOR}.100"
           else
             PATCH="${LATEST##*.}"
-            NEXT="${MAJOR}.$((PATCH + 1))"
+            if (( PATCH < 100 )); then
+              NEXT="${MAJOR}.100"
+            else
+              NEXT="${MAJOR}.$((PATCH + 1))"
+            fi
           fi
           echo "Upstream major: $MAJOR | previous: ${LATEST:-none} | next: $NEXT"
           echo "version=$NEXT" >> "$GITHUB_OUTPUT"
