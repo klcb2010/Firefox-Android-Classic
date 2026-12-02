@@ -1936,126 +1936,61 @@ print("经典 UI：%d 个图标已改为紫色渐变（共 %d 个候选）" % (c
 PYPURPLE
 
 # ---
-# 经典 UI：直接使用 Nightly 的紫色 launcher 图标（完整矢量，12 层渐变）。
+# 经典 UI：Nightly 紫色狐狸 + 透明背景（release/res overlay 方案，已实机验证）
+# 关键：release variant 的 res 优先级高于 main，raster webp 又优先于 anydpi adaptive icon，
+# 所以必须写入 release overlay 并删除其中的紫底 raster。
 # ---
-MOD_ICON_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../icon" && pwd)"
-CLASSIC_DRAWABLE="$ROOT/mobile/android/fenix/app/src/main/res/drawable"
-if [[ -f "$MOD_ICON_DIR/ic_launcher_foreground.xml" ]]; then
-  cp "$MOD_ICON_DIR/ic_launcher_foreground.xml" "$CLASSIC_DRAWABLE/ic_launcher_foreground.xml"
-  for variant in cool cuddling flaming minimal momo pixelated pride retro_2004; do
-    if [[ -f "$CLASSIC_DRAWABLE/ic_launcher_foreground_$variant.xml" ]]; then
-      cp "$MOD_ICON_DIR/ic_launcher_foreground.xml" "$CLASSIC_DRAWABLE/ic_launcher_foreground_$variant.xml"
-    fi
-  done
-  echo "经典 UI：已应用 Nightly 紫色图标"
-else
-  raise_msg="图标文件缺失：$MOD_ICON_DIR/ic_launcher_foreground.xml"
-  echo "::error::$raise_msg"
+NIGHTLY_RES="$ROOT/mobile/android/fenix/app/src/nightly/res"
+RELEASE_RES="$ROOT/mobile/android/fenix/app/src/release/res"
+MAIN_RES="$ROOT/mobile/android/fenix/app/src/main/res"
+
+if [[ ! -f "$NIGHTLY_RES/drawable/ic_launcher_foreground.xml" ]]; then
+  echo "::error::缺少 Nightly 官方 ic_launcher_foreground.xml"
+  exit 1
+fi
+if [[ ! -f "$MAIN_RES/mipmap-anydpi/ic_launcher.xml" || ! -f "$MAIN_RES/mipmap-anydpi/ic_launcher_round.xml" ]]; then
+  echo "::error::缺少默认或圆形 adaptive launcher 图标入口"
   exit 1
 fi
 
-# ---
-# 经典 UI：launcher 背景改为 Nightly 的深紫 #220033。
-# ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/res/values/colors.xml" <<'PYICONBG'
-import sys, pathlib
-p = pathlib.Path(sys.argv[1])
-t = p.read_text(encoding="utf-8")
-old = '<color name="ic_launcher_background">#FDFDFD</color>'
-new = '<color name="ic_launcher_background">#220033</color>'
-if old in t:
-    p.write_text(t.replace(old, new, 1), encoding="utf-8")
-    print("经典 UI：图标背景已改为深紫 #220033")
-elif new in t:
-    print("经典 UI：图标背景已深紫，跳过")
-else:
-    raise SystemExit("图标背景适配失败：锚点未命中")
-PYICONBG
-
-# ---
-# 经典 UI：所有 adaptive icon 变体统一使用紫色前景 + 深紫背景。
-# ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/res/mipmap-anydpi" <<'PYALLICON'
-import re, sys, pathlib
-d = pathlib.Path(sys.argv[1])
-n = 0
-for p in sorted(d.glob("ic_launcher*.xml")):
-    t = p.read_text(encoding="utf-8")
-    if "<adaptive-icon" not in t:
-        continue
-    orig = t
-    t = re.sub(r'<background android:drawable="[^"]*"', '<background android:drawable="@color/ic_launcher_background"', t)
-    t = re.sub(r'<foreground android:drawable="[^"]*"', '<foreground android:drawable="@drawable/ic_launcher_foreground"', t)
-    if t != orig:
-        p.write_text(t, encoding="utf-8")
-        n += 1
-print("经典 UI：%d 个图标变体已统一为紫色" % n)
-PYALLICON
-
-# ---
-# 诊断：应用名加后缀，图标换成纯紫色块，用于确认构建链路是否生效。
-# ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/res/values/static_strings.xml" <<'PYAPPNAME'
-import sys, pathlib, re
-p = pathlib.Path(sys.argv[1])
-t = p.read_text(encoding="utf-8")
-if "Firefox C" in t:
-    print("经典 UI：诊断应用名已存在，跳过")
-    raise SystemExit(0)
-new, n = re.subn(r'<string name="app_name"[^>]*>[^<]*</string>', '<string name="app_name" translatable="false">Firefox C</string>', t, count=1)
-new, n2 = re.subn(r'<string name="app_name_firefox"[^>]*>[^<]*</string>', '<string name="app_name_firefox" tools:ignore="BrandUsage">Firefox C</string>', new, count=1)
-n = n + n2
-if n:
-    p.write_text(new, encoding="utf-8")
-    print("经典 UI：诊断应用名已设置")
-else:
-    raise SystemExit("诊断应用名适配失败：锚点未命中")
-PYAPPNAME
-
-if [[ -f "$MOD_ICON_DIR/purple_test.xml" ]]; then
-  cp "$MOD_ICON_DIR/purple_test.xml" "$CLASSIC_DRAWABLE/ic_launcher_foreground.xml"
-  echo "经典 UI：诊断用纯紫图标已应用"
+# 1) Nightly 紫色狐狸 vector 前景
+install -D -m 0644 "$NIGHTLY_RES/drawable/ic_launcher_foreground.xml" \
+  "$RELEASE_RES/drawable/ic_launcher_foreground.xml"
+if [[ -f "$NIGHTLY_RES/drawable/ic_launcher_monochrome.xml" ]]; then
+  install -D -m 0644 "$NIGHTLY_RES/drawable/ic_launcher_monochrome.xml" \
+    "$RELEASE_RES/drawable/ic_launcher_monochrome.xml"
+  echo "经典 UI：已覆盖 Nightly monochrome 图标"
 fi
 
-# ---
-# 诊断：Manifest 图标直接指向新的 vector（绕开 adaptive icon 引用链）。
-# ---
-cp "$MOD_ICON_DIR/classic_icon.xml" "$CLASSIC_DRAWABLE/classic_icon.xml" 2>/dev/null || true
-python3 - "$ROOT/mobile/android/fenix/app/src/main/AndroidManifest.xml" <<'PYMANICON'
-import sys, pathlib
-p = pathlib.Path(sys.argv[1])
-t = p.read_text(encoding="utf-8")
-if '"@drawable/classic_icon"' in t:
-    print("经典 UI：诊断图标已指向 classic_icon，跳过")
-    raise SystemExit(0)
-t2 = t.replace('android:icon="@mipmap/ic_launcher"', 'android:icon="@drawable/classic_icon"', 1)
-t2 = t2.replace('android:roundIcon="@mipmap/ic_launcher_round"', 'android:roundIcon="@drawable/classic_icon"', 1)
-if t2 == t:
-    raise SystemExit("诊断图标适配失败：manifest 锚点未命中")
-p.write_text(t2, encoding="utf-8")
-print("经典 UI：诊断图标已改为 classic_icon")
-PYMANICON
+# 2) 删除 release overlay 里带紫圆底的 raster
+while IFS= read -r -d '' ICON_FILE; do
+  echo "经典 UI：移除紫底 raster $ICON_FILE"
+  rm -f "$ICON_FILE"
+done < <(find "$RELEASE_RES" -type f \( -path '*/mipmap-*/ic_launcher.webp' -o -path '*/mipmap-*/ic_launcher_round.webp' -o -path '*/mipmap-*/ic_launcher.png' -o -path '*/mipmap-*/ic_launcher_round.png' \) -print0)
 
-# ---
-# 诊断：改用 PNG 位图图标（删除 adaptive icon XML），彻底绕开资源引用链。
-# ---
-CLASSIC_RES="$ROOT/mobile/android/fenix/app/src/main/res"
-for dpi in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
-  if [[ -f "$MOD_ICON_DIR/mipmap/ic_launcher_$dpi.png" ]]; then
-    mkdir -p "$CLASSIC_RES/mipmap-$dpi"
-    cp "$MOD_ICON_DIR/mipmap/ic_launcher_$dpi.png" "$CLASSIC_RES/mipmap-$dpi/ic_launcher.png"
-    cp "$MOD_ICON_DIR/mipmap/ic_launcher_$dpi.png" "$CLASSIC_RES/mipmap-$dpi/ic_launcher_round.png"
-  fi
-done
-rm -f "$CLASSIC_RES/mipmap-anydpi/ic_launcher.xml" "$CLASSIC_RES/mipmap-anydpi/ic_launcher_round.xml"
-python3 - "$ROOT/mobile/android/fenix/app/src/main/AndroidManifest.xml" <<'PYMANBACK'
-import sys, pathlib
-p = pathlib.Path(sys.argv[1])
-t = p.read_text(encoding="utf-8")
-t2 = t.replace('android:icon="@drawable/classic_icon"', 'android:icon="@mipmap/ic_launcher"', 1)
-t2 = t2.replace('android:roundIcon="@drawable/classic_icon"', 'android:roundIcon="@mipmap/ic_launcher_round"', 1)
-if t2 != t:
-    p.write_text(t2, encoding="utf-8")
-print("经典 UI：Manifest 图标已指回 mipmap PNG")
-PYMANBACK
-echo "经典 UI：PNG 图标已部署，adaptive icon XML 已移除"
+# 3) 背景色：默认 #00000000 全透明
+python3 - "$RELEASE_RES/values/colors.xml" <<'PYICONBG'
+from pathlib import Path
+import os, re, sys
+p = Path(sys.argv[1])
+p.parent.mkdir(parents=True, exist_ok=True)
+t = p.read_text(encoding="utf-8") if p.exists() else '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n</resources>\n'
+bg = os.environ.get("ICON_BACKGROUND", "#00000000").strip()
+if re.fullmatch(r"#[0-9A-Fa-f]{6}", bg):
+    bg = "#FF" + bg[1:]
+if not re.fullmatch(r"#[0-9A-Fa-f]{8}", bg):
+    raise SystemExit("ICON_BACKGROUND 必须是 #RRGGBB 或 #AARRGGBB")
+entry = f'<color name="ic_launcher_background">{bg}</color>'
+if re.search(r'<color\s+name="ic_launcher_background">.*?</color>', t, re.DOTALL):
+    t = re.sub(r'<color\s+name="ic_launcher_background">.*?</color>', entry, t, count=1, flags=re.DOTALL)
+else:
+    t = t.replace("</resources>", f"    {entry}\n</resources>")
+p.write_text(t, encoding="utf-8")
+print(f"经典 UI：launcher 背景 = {bg}")
+PYICONBG
+
+# 4) 校验
+grep -q 'android:drawable="@drawable/ic_launcher_foreground"' "$MAIN_RES/mipmap-anydpi/ic_launcher.xml" || { echo "::error::adaptive icon 未引用 foreground"; exit 1; }
+grep -q 'android:drawable="@color/ic_launcher_background"' "$MAIN_RES/mipmap-anydpi/ic_launcher.xml" || { echo "::error::adaptive icon 未引用 background"; exit 1; }
+test -f "$RELEASE_RES/drawable/ic_launcher_foreground.xml"
+echo "经典 UI：Nightly 紫色狐狸 + 透明背景已应用（release overlay，桌面与最近任务同源）"
