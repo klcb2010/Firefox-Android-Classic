@@ -36,11 +36,35 @@ jobs:
     env:
       SOURCE_REF: ${{ inputs.source_ref || 'FIREFOX_161_0_RELEASE' }}
       CLASSIC_REF: ${{ inputs.classic_ref || 'FIREFOX_148_0_2_RELEASE' }}
-      VERSION_NAME: ${{ inputs.version_name || '161.5' }}
+      VERSION_NAME: ${{ inputs.version_name || '' }}
     timeout-minutes: 90
     steps:
       - name: Checkout mod repository
         uses: actions/checkout@v4
+
+      - name: Resolve version name
+        id: ver
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "${VERSION_NAME:-}" ]]; then
+            echo "Using provided version: $VERSION_NAME"
+            echo "version=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+            echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          git fetch --tags --depth=1 origin 'refs/tags/Firefox-Android-Classic-*' 2>/dev/null || true
+          LATEST="$(git tag -l 'Firefox-Android-Classic-*' | sed 's|Firefox-Android-Classic-||' | grep -E '^[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)"
+          if [[ -z "$LATEST" ]]; then
+            NEXT="161.5"
+          else
+            MAJOR="${LATEST%%.*}"
+            PATCH="${LATEST##*.}"
+            NEXT="$MAJOR.$((PATCH + 1))"
+          fi
+          echo "Next version: $NEXT (previous: ${LATEST:-none})"
+          echo "version=$NEXT" >> "$GITHUB_OUTPUT"
+          echo "VERSION_NAME=$NEXT" >> "$GITHUB_ENV"
 
       - name: Cache Mozilla Firefox source tree
         uses: actions/cache@v4
@@ -252,7 +276,7 @@ jobs:
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: Firefox-Android-Classic-${{ env.VERSION_NAME }}
+          name: Firefox-Android-Classic-${{ steps.ver.outputs.version }}
           path: apk-output/*
           if-no-files-found: error
           retention-days: 14
@@ -260,11 +284,11 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: Firefox-Android-Classic-${{ env.VERSION_NAME }}
-          name: Firefox Android Classic ${{ env.VERSION_NAME }}
+          tag_name: Firefox-Android-Classic-${{ steps.ver.outputs.version }}
+          name: Firefox Android Classic ${{ steps.ver.outputs.version }}
           target_commitish: ${{ github.sha }}
           body: |
-            Firefox Android Classic ${{ env.VERSION_NAME }}
+            Firefox Android Classic ${{ steps.ver.outputs.version }}
 
             GeckoView source: ${{ env.SOURCE_REF }}
             Classic UI baseline: ${{ env.CLASSIC_REF }}
