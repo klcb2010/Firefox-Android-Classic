@@ -41,6 +41,9 @@ jobs:
     steps:
       - name: Checkout mod repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
 
       - name: Resolve version name
         id: ver
@@ -53,7 +56,8 @@ jobs:
             echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
             exit 0
           fi
-          git fetch --tags --depth=1 origin 'refs/tags/Firefox-Android-Classic-*' 2>/dev/null || true
+          git fetch --tags --force --quiet origin 2>/dev/null || true
+          echo "Available release tags: $(git tag -l 'Firefox-Android-Classic-*' | tr '\n' ' ')"
           # 主版本直接取自上游源码基准：FIREFOX_161_0_RELEASE -> 161
           MAJOR="$(sed -nE 's/^FIREFOX_([0-9]+)_.*/\1/p' <<< "${SOURCE_REF}")"
           if [[ -z "$MAJOR" ]]; then
