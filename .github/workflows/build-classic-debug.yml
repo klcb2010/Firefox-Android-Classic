@@ -254,9 +254,19 @@ jobs:
           set -uo pipefail
           for attempt in 1 2 3; do
             echo "::group::Fenix APK build attempt $attempt/3"
-            # 第一次跳过 lint；若上游 lint 任务名变化导致失败，后续尝试去掉该参数
-            if [[ "$attempt" -eq 1 ]]; then EXTRA="-x lintVitalAnalyzeRelease -x lintVitalRelease"; else EXTRA=""; fi
-            if ./mach gradle fenix:assembleRelease -PdisableOptimization $EXTRA --stacktrace; then
+            # 1) R8 优化 + 跳过 lint   2) R8 优化 + 不跳过 lint   3) 兜底：关闭优化
+            if [[ "$attempt" -eq 1 ]]; then
+              R8_ARGS=""
+              LINT_ARGS="-x lintVitalAnalyzeRelease -x lintVitalRelease"
+            elif [[ "$attempt" -eq 2 ]]; then
+              R8_ARGS=""
+              LINT_ARGS=""
+            else
+              R8_ARGS="-PdisableOptimization"
+              LINT_ARGS=""
+              echo "::warning::R8 优化连续两次失败，回退到未优化构建（APK 会更大、dex 更多）"
+            fi
+            if ./mach gradle fenix:assembleRelease $R8_ARGS $LINT_ARGS --stacktrace; then
               echo "::endgroup::"
               exit 0
             else
@@ -303,6 +313,15 @@ jobs:
           echo "-- apk icon entries --"
           unzip -l "$APK_OUTPUT" | grep -Ei 'mipmap|ic_launcher' | head -20 || echo "NO ICON ENTRIES IN APK"
           echo "== END =="
+          DEX_COUNT="$(unzip -Z1 "$APK_OUTPUT" | grep -cE '^classes[0-9]*\.dex$' || true)"
+          echo "== APK packaging =="
+          echo "size: $(stat -c%s "$APK_OUTPUT") bytes"
+          echo "dex files: $DEX_COUNT"
+          if [[ "$DEX_COUNT" -gt 4 ]]; then
+            echo "::warning::APK 含 $DEX_COUNT 个 dex，说明本次是未优化的兜底构建（R8 未生效）"
+          else
+            echo "R8 optimization looks applied ($DEX_COUNT dex)"
+          fi
           cp classic-ui-security-delta.txt ../apk-output/
           find ../apk-output -maxdepth 1 -type f -print
 
