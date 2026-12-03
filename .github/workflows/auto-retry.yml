@@ -23,12 +23,14 @@ jobs:
         id: guard
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          FAILED_RUN_STARTED: ${{ github.event.workflow_run.created_at }}
+          FAILED_RUN_FINISHED: ${{ github.event.workflow_run.updated_at }}
+          FAILED_RUN_ID: ${{ github.event.workflow_run.id }}
         run: |
           set -uo pipefail
           RECENT="$(curl -s -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/build-classic-debug.yml/runs?per_page=20&event=workflow_dispatch" \
-            | jq --arg since "$FAILED_RUN_STARTED" '[.workflow_runs[] | select(.created_at >= $since)] | length')"
+            | jq --arg since "$FAILED_RUN_FINISHED" --arg fid "$FAILED_RUN_ID" \
+              '[.workflow_runs[] | select(.created_at > $since and (.id|tostring) != $fid)] | length')"
           echo "workflow_dispatch runs since this failure: ${RECENT:-0}"
           if [[ "${RECENT:-0}" -gt 0 ]]; then
             echo "already retried for this failure; skip"
