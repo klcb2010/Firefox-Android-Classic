@@ -199,6 +199,14 @@ jobs:
           restore-keys: |
             firefox-android-v2-${{ runner.os }}-
 
+      - name: Route Maven Central through mirrors
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.gradle/init.d"
+          cp "$GITHUB_WORKSPACE/mod/scripts/maven-mirrors.gradle" "$HOME/.gradle/init.d/00-maven-mirrors.gradle"
+          echo "installed init script: $(wc -l < "$HOME/.gradle/init.d/00-maven-mirrors.gradle") lines"
+
       - name: Bootstrap Firefox for Android
         working-directory: mozilla-central
         shell: bash
