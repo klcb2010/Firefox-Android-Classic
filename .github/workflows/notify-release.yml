@@ -43,6 +43,7 @@ jobs:
           TOKEN: ${{ secrets.PUSHPLUS_TOKEN }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG_INPUT: ${{ inputs.tag }}
+          RUN_CREATED_AT: ${{ github.event.workflow_run.created_at }}
         run: |
           set -uo pipefail
           if [[ -n "${TAG_INPUT:-}" ]]; then
@@ -61,6 +62,14 @@ jobs:
           rel = json.load(open('/tmp/rel.json'))
           if 'tag_name' not in rel:
               raise SystemExit('release not found: %s' % json.dumps(rel)[:200])
+
+          run_created = (os.environ.get('RUN_CREATED_AT') or '').strip()
+          published = (rel.get('published_at') or '').strip()
+          if run_created and published:
+              print('release published_at: %s / run created_at: %s' % (published, run_created))
+              if published < run_created:
+                  print('本次构建没有产出新 release（最新是 %s），跳过推送' % rel['tag_name'])
+                  raise SystemExit(0)
 
           token = os.environ['TOKEN']
           assets = rel.get('assets') or []
