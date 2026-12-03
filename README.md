@@ -1,5 +1,9 @@
 # Firefox-Android-Classic
 
+<img width="691" height="1500" alt="205810koym2m9k9vxmyc92" src="https://github.com/user-attachments/assets/519ee416-1ab6-4a24-bfd0-f14a7a9d70aa" />
+<img width="691" height="1500" alt="205807qer16zr6eeg1x61w" src="https://github.com/user-attachments/assets/4e852ee8-d07f-4a05-a7c7-ef2e3de47d07" />
+
+
 拿 Firefox 161 的源码，把界面回移成 Firefox 148 的经典 Android 外观。
 
 引擎不降级：GeckoView、浏览器状态层与中间件、ARM64 原生库、私密标签锁与安全逻辑全部保留上游，只重建界面层（工具栏、菜单、主页、标签页）。
@@ -12,7 +16,8 @@
 |---|---|
 | 命名 | `Firefox-Android-Classic-<主版本>.<构建号>.apk`，如 `161.114` |
 | 包名 | `org.mozilla.firefox`（官方包名） |
-| ABI | `arm64-v8a` |
+| ABI | `arm64-v8a` |<img width="691" height="1500" alt="205807qer16zr6eeg1x61w" src="https://github.com/user-attachments/assets/9287b842-6bea-4423-a7b6-a62ae88b3082" />
+
 | 体积 | 约 129 MB（含 99 种语言的 `omni.ja`） |
 | 分发 | GitHub Releases |
 
