@@ -289,6 +289,25 @@ jobs:
             if [[ -s "$D/.wallpaper_url" ]]; then echo "OK  $D/.wallpaper_url"; else echo "MISSING $D/.wallpaper_url"; fi
           done
 
+      - name: Tune Gradle heap for R8
+        shell: bash
+        run: |
+          set -uo pipefail
+          F="$HOME/.gradle/gradle.properties"
+          mkdir -p "$HOME/.gradle"
+          if [[ -f "$F" ]]; then
+            grep -v '^org\.gradle\.' "$F" > "$F.tmp" || true
+            mv -f "$F.tmp" "$F"
+          fi
+          {
+            echo 'org.gradle.jvmargs=-Xmx10g -XX:MaxMetaspaceSize=3g -XX:+UseParallelGC'
+            echo 'org.gradle.caching=true'
+          } >> "$F"
+          echo "== ~/.gradle/gradle.properties =="
+          cat "$F"
+          echo "jvm args exported"
+          echo "GRADLE_OPTS=-Xmx10g -XX:MaxMetaspaceSize=3g" >> "$GITHUB_ENV"
+
       - name: Build Fenix debug APK
         working-directory: mozilla-central
         shell: bash
