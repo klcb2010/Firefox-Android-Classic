@@ -1295,11 +1295,16 @@ for name in ["MenuFragment.kt", "MenuDialogFragment.kt"]:
         continue
     t = p.read_text(encoding="utf-8")
     old = "expandedOffset = (72 * resources.displayMetrics.density).toInt()"
-    # 经典 UI：菜单顶边 = 系统栏 inset + 工具栏高度（72dp）。
-    # 注意不能用 status_bar_height 资源：它会包含刘海/挖孔区，比真实 inset 大 10~15dp，
-    # 导致菜单整体下移；这里改用 ViewCompat 拿到的实际 systemBars inset。
+    # 经典 UI：菜单顶边 = 系统栏 inset + 工具栏高度。
+    # 不能用 status_bar_height 资源：它包含刘海/挖孔区，比真实 inset 大 10~15dp。
+    # 主页搜索栏与网页地址栏的底边差 1dp：主页 54dp 刚好贴住，网页需要 55dp 才不压住
+    # 地址栏下沿，所以按 accessPoint 分别取值。
+    accessor = "args.accessPoint" if name == "MenuFragment.kt" else "args.accesspoint"
     new = (
-        "expandedOffset = (54 * resources.displayMetrics.density).toInt() +\n"
+        "expandedOffset = (when (" + accessor + ") {\n"
+        "                    MenuAccessPoint.Home -> 54\n"
+        "                    else -> 55\n"
+        "                } * resources.displayMetrics.density).toInt() +\n"
         "                (androidx.core.view.ViewCompat.getRootWindowInsets(it)\n"
         "                    ?.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())?.top ?: 0)"
     )
