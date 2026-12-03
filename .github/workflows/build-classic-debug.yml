@@ -8,6 +8,8 @@ on:
     paths:
       - .github/workflows/build-classic-debug.yml
       - mod/148/**
+      # 文档改动不产出新版本：mod/148/README.md 之类的说明文件无需重打包。
+      - '!mod/148/**/*.md'
   workflow_dispatch:
     inputs:
       source_ref:
