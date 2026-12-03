@@ -47,8 +47,12 @@ jobs:
           echo "上游最新正式版：$LATEST_TAG（$VERSION）"
 
           # 这个上游版本是否已经出过包（tag 形如 Firefox-Android-Classic-<上游版本>.<构建号>）
-          COUNT="$(gh release list --limit 200 --json tagName --jq '.[].tagName' \
-            | grep -c "^Firefox-Android-Classic-${VERSION}\." || true)"
+          # 用 matching-refs 前缀查询，比 gh release list 更精准，也不受列表分页影响。
+          COUNT="$(curl -sS --max-time 60 \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/git/matching-refs/tags/Firefox-Android-Classic-${VERSION}." \
+            | grep -c '"ref"' || true)"
           if [[ "${COUNT:-0}" -gt 0 ]]; then
             echo "has_update=false" >> "$GITHUB_OUTPUT"
             echo "已存在 $VERSION 的构建（$COUNT 个），跳过"
