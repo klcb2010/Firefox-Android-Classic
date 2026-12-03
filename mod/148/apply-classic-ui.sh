@@ -1295,9 +1295,18 @@ for name in ["MenuFragment.kt", "MenuDialogFragment.kt"]:
         continue
     t = p.read_text(encoding="utf-8")
     old = "expandedOffset = (72 * resources.displayMetrics.density).toInt()"
+    # 经典 UI：菜单顶边贴合工具栏底边 = 状态栏高度 + 工具栏高度（约 70dp），
+    # 主页搜索栏与浏览页地址栏下沿一致，这样两处都不再露出底色缝隙。
+    new = (
+        "expandedOffset = (70 * resources.displayMetrics.density).toInt() + run {\n"
+        "                val statusBarHeightId = resources.getIdentifier(\"status_bar_height\", \"dimen\", \"android\")\n"
+        "                if (statusBarHeightId > 0) resources.getDimensionPixelSize(statusBarHeightId)"
+        " else (32 * resources.displayMetrics.density).toInt()\n"
+        "            }"
+    )
     if old in t:
-        p.write_text(t.replace(old, "expandedOffset = (112 * resources.displayMetrics.density).toInt()", 1), encoding="utf-8")
-        print("经典 UI：%s 菜单下移到搜索栏底部" % name)
+        p.write_text(t.replace(old, new, 1), encoding="utf-8")
+        print("经典 UI：%s 菜单顶边已贴合工具栏底边" % name)
     else:
         print("经典 UI：%s 偏移未命中，跳过" % name)
 PYOFFSET2
