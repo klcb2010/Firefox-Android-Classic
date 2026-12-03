@@ -2207,3 +2207,59 @@ if t.count(old) != 1:
 p.write_text(t.replace(old, new, 1), encoding="utf-8")
 print("经典 UI：快捷方式整体下移 16dp")
 PYTSDOWN
+
+# ---
+# 经典 UI：标签页管理顶栏去掉「私密标签页」入口，其余页面按钮等分。
+# 161 的顶栏是 Material3 PrimaryTabRow，子项自动均分宽度；去掉私密 Tab 后
+# 只剩「普通标签 / 标签组 / 同步标签」三个，自然三等分。
+# 同时把选中位置索引整体前移一位，保证下划线指示器仍对齐。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/ui/banner/TabsTrayBanner.kt" <<'PYTABSTRAY'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+
+if "// 经典 UI：不显示私密标签页入口" in t:
+    print("经典 UI：私密标签页入口已移除，跳过")
+    raise SystemExit(0)
+
+start = """    BannerTab(
+        selected = selectedPage == Page.PrivateTabs,"""
+if t.count(start) != 1:
+    print("::warning::" + "标签页顶栏：私密入口锚点匹配 %d 次" % t.count(start) + "；跳过该补丁")
+    raise SystemExit(0)
+t = t.replace(
+    start,
+    """    // 经典 UI：不显示私密标签页入口
+    if (false) {
+    BannerTab(
+        selected = selectedPage == Page.PrivateTabs,""",
+    1,
+)
+
+end = """    BannerTab(
+        selected = selectedPage == Page.NormalTabs,"""
+if t.count(end) != 1:
+    print("::warning::" + "标签页顶栏：普通标签页锚点匹配 %d 次" % t.count(end) + "；跳过该补丁")
+    raise SystemExit(0)
+t = t.replace(end, "    }\n\n" + end, 1)
+
+old_index = """        Page.pageToPosition(
+            page = selectedPage,
+            shouldShowTabGroupsPage = shouldShowTabGroupsPage,
+        )"""
+new_index = """        (
+            Page.pageToPosition(
+                page = selectedPage,
+                shouldShowTabGroupsPage = shouldShowTabGroupsPage,
+            ) - 1
+        ).coerceAtLeast(0)"""
+index_count = t.count(old_index)
+if index_count == 0:
+    print("::warning::标签页顶栏：选中索引锚点未命中；跳过索引调整")
+else:
+    t = t.replace(old_index, new_index)
+
+p.write_text(t, encoding="utf-8")
+print("经典 UI：标签页顶栏已移除私密入口（索引调整 %d 处）" % index_count)
+PYTABSTRAY
