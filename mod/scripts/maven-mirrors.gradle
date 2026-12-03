@@ -6,9 +6,11 @@
 // 不删原仓库，避免某个 artifact 镜像缺失时彻底解析不到。
 // 所有 ./mach gradle 调用都会通过 ~/.gradle/init.d 自动加载本脚本。
 
+// 只用 Google 托管的 Maven Central 官方镜像：从 GitHub runner 访问稳定。
+// 不要加 maven.aliyun.com —— runner 侧会间歇性返回 502，Gradle 会因此禁用整个仓库，
+// 连带把只能从原仓库解析的依赖一起搞挂。
 def MIRRORS = [
     'https://maven-central.storage-download.googleapis.com/maven2/',
-    'https://maven.aliyun.com/repository/central/',
 ]
 
 def prependMirrors = { repoHandler ->
