@@ -13,12 +13,11 @@ on:
   workflow_dispatch:
     inputs:
       source_ref:
-        description: "Mozilla Firefox source branch, tag, or commit for current GeckoView"
-        required: true
-        default: "FIREFOX_161_0_RELEASE"
+        description: "Mozilla Firefox source ref（留空 = 自动取上游最新正式版 tag）"
+        required: false
       classic_ref:
         description: "Classic UI baseline used by mod/148"
-        required: true
+        required: false
         default: "FIREFOX_148_0_2_RELEASE"
       version_name:
         description: "Output APK / artifact version suffix（留空 = 自动递增）"
@@ -36,7 +35,7 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     env:
-      SOURCE_REF: ${{ inputs.source_ref || 'FIREFOX_161_0_RELEASE' }}
+      SOURCE_REF: ${{ inputs.source_ref || '' }}
       CLASSIC_REF: ${{ inputs.classic_ref || 'FIREFOX_148_0_2_RELEASE' }}
       VERSION_NAME: ${{ inputs.version_name || '' }}
     timeout-minutes: 90
@@ -89,39 +88,57 @@ jobs:
           echo "RESOLVED_KEY_ALIAS=$ALIAS" >> "$GITHUB_ENV"
           echo "签名配置验证通过，可以开始构建"
 
-      - name: Resolve version name
+      - name: Resolve upstream ref and version name
         id: ver
         shell: bash
         run: |
           set -euo pipefail
+
+          # 上游源码基准：没手动指定就取官方最新正式版 tag（不再写死默认值）
+          if [[ -z "${SOURCE_REF:-}" ]]; then
+            SOURCE_REF="$(git ls-remote --tags --refs https://github.com/mozilla-firefox/firefox.git \
+              | awk -F/ '{print $NF}' \
+              | grep -E '^FIREFOX_[0-9]+_[0-9]+(_[0-9]+)?_RELEASE$' \
+              | while IFS= read -r t; do
+                  printf '%s %s\n' "$(printf '%s' "$t" | sed -E 's/^FIREFOX_//; s/_RELEASE$//; s/_/./g')" "$t"
+                done \
+              | sort -V -k1,1 \
+              | tail -n 1 \
+              | awk '{print $2}')"
+            if [[ -z "$SOURCE_REF" ]]; then
+              echo "::error::无法从上游解析最新正式版 tag"
+              exit 1
+            fi
+            echo "SOURCE_REF=$SOURCE_REF" >> "$GITHUB_ENV"
+            echo "自动选用上游版本：$SOURCE_REF"
+          fi
+
+          # FIREFOX_161_0_1_RELEASE -> 161.0.1
+          UPSTREAM_VERSION="$(printf '%s' "$SOURCE_REF" | sed -E 's/^FIREFOX_//; s/_RELEASE$//; s/_/./g')"
+          echo "UPSTREAM_VERSION=$UPSTREAM_VERSION" >> "$GITHUB_ENV"
+          echo "上游版本：$UPSTREAM_VERSION"
+
           if [[ -n "${VERSION_NAME:-}" ]]; then
             echo "Using provided version: $VERSION_NAME"
             echo "version=$VERSION_NAME" >> "$GITHUB_OUTPUT"
             echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
             exit 0
           fi
+
+          # 版本号 = 上游完整版本 + 本地构建号（<上游版本>.100 起，每次 +1）
           git fetch --tags --force --quiet origin 2>/dev/null || true
-          echo "Available release tags: $(git tag -l 'Firefox-Android-Classic-*' | tr '\n' ' ')"
-          # 主版本直接取自上游源码基准：FIREFOX_161_0_RELEASE -> 161
-          MAJOR="$(sed -nE 's/^FIREFOX_([0-9]+)_.*/\1/p' <<< "${SOURCE_REF}")"
-          if [[ -z "$MAJOR" ]]; then
-            # 源码基准是分支或 commit 时，回退到已有 tag 的主版本
-            MAJOR="$(git tag -l 'Firefox-Android-Classic-*' | sed 's|Firefox-Android-Classic-||' | grep -E '^[0-9]+\.[0-9]+$' | sort -V | tail -1 | cut -d. -f1)"
-            [[ -z "$MAJOR" ]] && MAJOR=161
-          fi
-          LATEST="$(git tag -l "Firefox-Android-Classic-${MAJOR}.*" | sed 's|Firefox-Android-Classic-||' | grep -E "^${MAJOR}\.[0-9]+$" | sort -V | tail -1 || true)"
-          # 补丁号统一三位数区间（>=100），保证按小数比较时也是递增的
-          if [[ -z "$LATEST" ]]; then
-            NEXT="${MAJOR}.100"
+          LATEST="$(git tag -l "Firefox-Android-Classic-${UPSTREAM_VERSION}.*" \
+            | sed -E "s|^Firefox-Android-Classic-${UPSTREAM_VERSION}\\.||" \
+            | grep -E '^[0-9]+$' \
+            | sort -n \
+            | tail -n 1 || true)"
+          if [[ -z "$LATEST" ]] || (( LATEST < 100 )); then
+            NEXT="${UPSTREAM_VERSION}.100"
           else
-            PATCH="${LATEST##*.}"
-            if (( PATCH < 100 )); then
-              NEXT="${MAJOR}.100"
-            else
-              NEXT="${MAJOR}.$((PATCH + 1))"
-            fi
+            NEXT="${UPSTREAM_VERSION}.$((LATEST + 1))"
           fi
-          echo "Upstream major: $MAJOR | previous: ${LATEST:-none} | next: $NEXT"
+
+          echo "Upstream: $SOURCE_REF ($UPSTREAM_VERSION) | previous: ${LATEST:-none} | next: $NEXT"
           echo "version=$NEXT" >> "$GITHUB_OUTPUT"
           echo "VERSION_NAME=$NEXT" >> "$GITHUB_ENV"
 
