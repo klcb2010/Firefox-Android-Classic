@@ -2,6 +2,7 @@ name: Check Mozilla Firefox upstream
 
 on:
   schedule:
+    # UTC 02:17 = 北京时间 10:17
     - cron: "17 2 * * *"
   workflow_dispatch:
 
@@ -17,20 +18,20 @@ jobs:
   check-upstream:
     runs-on: ubuntu-24.04
     steps:
-      - name: Find latest official Firefox release tag
+      - name: Find latest official Firefox release
         id: latest
         env:
-          CURRENT_SOURCE_REF: FIREFOX_161_0_1_RELEASE
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           # tag 末尾的 _RELEASE 会让 sort -V 把 161.0 排到 161.0.1 之后，
           # 所以先把 FIREFOX_161_0_1_RELEASE 转成 161.0.1 再比较。
-          to_version() { printf '%s' "$1" | sed -E 's/^FIREFOX_//; s/_RELEASE$//; s/_/./g'; }
-
           LATEST_TAG="$(git ls-remote --tags --refs https://github.com/mozilla-firefox/firefox.git \
             | awk -F/ '{print $NF}' \
             | grep -E '^FIREFOX_[0-9]+_[0-9]+(_[0-9]+)?_RELEASE$' \
-            | while IFS= read -r t; do printf '%s %s\n' "$(to_version "$t")" "$t"; done \
+            | while IFS= read -r t; do
+                printf '%s %s\n' "$(printf '%s' "$t" | sed -E 's/^FIREFOX_//; s/_RELEASE$//; s/_/./g')" "$t"
+              done \
             | sort -V -k1,1 \
             | tail -n 1 \
             | awk '{print $2}')"
@@ -40,49 +41,29 @@ jobs:
             exit 1
           fi
 
-          CURRENT_VERSION="$(to_version "$CURRENT_SOURCE_REF")"
-          LATEST_VERSION="$(to_version "$LATEST_TAG")"
-          echo "current=$CURRENT_VERSION latest=$LATEST_VERSION"
+          VERSION="$(printf '%s' "$LATEST_TAG" | sed -E 's/^FIREFOX_//; s/_RELEASE$//; s/_/./g')"
           echo "latest_tag=$LATEST_TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "上游最新正式版：$LATEST_TAG（$VERSION）"
 
-          NEWEST="$(printf '%s\n%s\n' "$CURRENT_VERSION" "$LATEST_VERSION" | sort -V | tail -n 1)"
-          if [[ "$NEWEST" == "$CURRENT_VERSION" ]]; then
+          # 这个上游版本是否已经出过包（tag 形如 Firefox-Android-Classic-<上游版本>.<构建号>）
+          COUNT="$(gh release list --limit 200 --json tagName --jq '.[].tagName' \
+            | grep -c "^Firefox-Android-Classic-${VERSION}\." || true)"
+          if [[ "${COUNT:-0}" -gt 0 ]]; then
             echo "has_update=false" >> "$GITHUB_OUTPUT"
-            echo "当前基准 $CURRENT_SOURCE_REF，官方最新版本 $LATEST_TAG，无需构建"
+            echo "已存在 $VERSION 的构建（$COUNT 个），跳过"
             exit 0
           fi
-
           echo "has_update=true" >> "$GITHUB_OUTPUT"
-          echo "发现新版本：$LATEST_TAG"
-
-      - name: Check whether this release was already dispatched
-        if: steps.latest.outputs.has_update == 'true'
-        id: dispatched
-        uses: actions/cache/restore@v4
-        with:
-          path: .upstream-state
-          key: firefox-upstream-dispatched-${{ steps.latest.outputs.latest_tag }}
 
       - name: Trigger classic UI build for new release
-        if: steps.latest.outputs.has_update == 'true' && steps.dispatched.outputs.cache-hit != 'true'
+        if: steps.latest.outputs.has_update == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_REF: ${{ steps.latest.outputs.latest_tag }}
         run: |
           set -euo pipefail
+          # 不传 source_ref：构建工作流自己取上游最新正式版，版本号再追加本地构建号
           gh api --method POST \
             "repos/${GITHUB_REPOSITORY}/actions/workflows/build-classic-debug.yml/dispatches" \
-            -f ref=main \
-            -f "inputs[source_ref]=$SOURCE_REF" \
-            -f "inputs[classic_ref]=FIREFOX_148_0_2_RELEASE" \
-
-          mkdir -p .upstream-state
-          printf '%s\n' "$SOURCE_REF" > .upstream-state/last-dispatched
-          echo "已触发 Firefox-Android-Classic 构建（版本号由工作流自动递增）"
-
-      - name: Remember dispatched release
-        if: steps.latest.outputs.has_update == 'true' && steps.dispatched.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: .upstream-state
-          key: firefox-upstream-dispatched-${{ steps.latest.outputs.latest_tag }}
+            -f ref=main
+          echo "已触发构建：上游 ${{ steps.latest.outputs.version }}（工作流会自动解析并递增版本号）"
