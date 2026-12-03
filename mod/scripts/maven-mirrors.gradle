@@ -1,25 +1,36 @@
-// GitHub Actions runner 访问 Maven Central 时常被 429（Too Many Requests）限流，
-// 表现为依赖解析阶段直接失败（例如 org.jetbrains.kotlin:compose-group-mapping）。
-// 这里把官方仓库地址重写到镜像，所有 ./mach gradle 调用都会通过 ~/.gradle/init.d 自动加载。
+// GitHub Actions runner 访问 Maven Central 时经常被 429（Too Many Requests）限流，
+// 表现为依赖解析阶段直接失败（例如 org.jetbrains.kotlin:compose-group-mapping、
+// com.google.devtools.ksp 插件标记）。
+//
+// 做法：在 settings 级仓库列表最前面插入两个 Maven Central 镜像，原仓库保留在后面兜底。
+// 不删原仓库，避免某个 artifact 镜像缺失时彻底解析不到。
+// 所有 ./mach gradle 调用都会通过 ~/.gradle/init.d 自动加载本脚本。
 
 def MIRRORS = [
-    'https://repo.maven.apache.org/maven2/' : 'https://maven.aliyun.com/repository/central/',
-    'https://repo1.maven.org/maven2/'       : 'https://maven.aliyun.com/repository/central/',
+    'https://maven-central.storage-download.googleapis.com/maven2/',
+    'https://maven.aliyun.com/repository/central/',
 ]
 
-def rewrite = { repos ->
-    repos.withType(MavenArtifactRepository).configureEach { repo ->
-        def current = repo.url.toString()
-        MIRRORS.each { from, to ->
-            if (current.startsWith(from)) {
-                repo.url = to
-                println "[maven-mirror] ${current} -> ${to}"
-            }
+def prependMirrors = { repoHandler ->
+    def existing = repoHandler.toList()
+    def alreadyMirrored = existing.any { repo ->
+        repo instanceof MavenArtifactRepository && MIRRORS.any { repo.url.toString().startsWith(it) }
+    }
+    if (alreadyMirrored) {
+        return
+    }
+    repoHandler.clear()
+    MIRRORS.eachWithIndex { mirrorUrl, index ->
+        repoHandler.maven { repo ->
+            repo.name = "mavenMirror${index}"
+            repo.url = mirrorUrl
         }
     }
+    existing.each { repo -> repoHandler.add(repo) }
+    println "[maven-mirror] ${existing.size()} repositories, 2 mirrors prepended"
 }
 
 settingsEvaluated { settings ->
-    rewrite(settings.pluginManagement.repositories)
-    rewrite(settings.dependencyResolutionManagement.repositories)
+    prependMirrors(settings.pluginManagement.repositories)
+    prependMirrors(settings.dependencyResolutionManagement.repositories)
 }
