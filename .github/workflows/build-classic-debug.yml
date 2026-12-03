@@ -386,10 +386,30 @@ jobs:
           echo "apksigner: $AS"
           if [[ -n "${KS_B64:-}" ]]; then
             echo "== using repository keystore (fixed signature) =="
-            printf '%s' "$KS_B64" | base64 -d > /tmp/release.keystore
-            if [[ ! -s /tmp/release.keystore ]]; then echo "::error::keystore decode failed"; exit 1; fi
-            echo "keystore: $(stat -c%s /tmp/release.keystore) bytes"
-            if ! "$AS" sign --ks /tmp/release.keystore --ks-pass "pass:${KS_STORE_PASS}" --ks-key-alias "${KS_KEY_ALIAS}" --key-pass "pass:${KS_KEY_PASS}" "$APK"; then
+            B64="$(printf '%s' "$KS_B64" | tr -d '[:space:]')"
+            echo "base64 chars: ${#B64} head: ${B64:0:10}"
+            pad=$(( 4 - ${#B64} % 4 ))
+            if [[ "$pad" -ne 4 ]]; then B64="${B64}$(printf '=%.0s' $(seq 1 $pad))"; fi
+            if ! printf '%s' "$B64" | base64 -d > /tmp/release.keystore 2>/tmp/b64err; then
+              echo "::error::keystore base64 decode failed: $(cat /tmp/b64err)"
+              exit 1
+            fi
+            echo "keystore: $(stat -c%s /tmp/release.keystore) bytes magic=$(od -An -tx1 -N4 /tmp/release.keystore | tr -d ' \n')"
+            ALIAS="${KS_KEY_ALIAS:-}"
+            KLIST="$(keytool -list -keystore /tmp/release.keystore -storepass "${KS_STORE_PASS}" 2>&1 || true)"
+            if [[ -z "$ALIAS" ]] || ! grep -q "^${ALIAS}," <<< "$KLIST"; then
+              AUTO="$(grep -i 'PrivateKeyEntry' <<< "$KLIST" | head -1 | cut -d, -f1)"
+              if [[ -n "$AUTO" ]]; then
+                echo "auto-detected alias: $AUTO"
+                ALIAS="$AUTO"
+              fi
+            fi
+            if [[ -z "$ALIAS" ]]; then
+              echo "::error::cannot determine key alias"; echo "$KLIST" | head -10; exit 1
+            fi
+            echo "key alias: $ALIAS"
+            KP="${KS_KEY_PASS:-$KS_STORE_PASS}"
+            if ! "$AS" sign --ks /tmp/release.keystore --ks-pass "pass:${KS_STORE_PASS}" --ks-key-alias "$ALIAS" --key-pass "pass:${KP}" "$APK"; then
               echo "::error::signing with repository keystore failed"
               exit 1
             fi
