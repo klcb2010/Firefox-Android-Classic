@@ -45,6 +45,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RUN_ID: ${{ github.event.workflow_run.id }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
         run: |
           set -uo pipefail
           mkdir -p /tmp/logs
@@ -56,6 +57,10 @@ jobs:
           echo "log zip: $(stat -c%s /tmp/logs.zip 2>/dev/null || echo 0) bytes"
           unzip -o -q /tmp/logs.zip -d /tmp/logs 2>/dev/null || true
           HIT=0
+          if [[ "${CONCLUSION:-}" == "cancelled" ]]; then
+            HIT=1
+            echo "run cancelled -> treat as infra failure"
+          fi
           if grep -rqiE "runner has received a shutdown signal|the operation was canceled|runner has been shut down|lost communication with the server|the self-hosted runner lost communication" /tmp/logs 2>/dev/null; then
             HIT=1
           fi
