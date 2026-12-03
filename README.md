@@ -70,7 +70,7 @@ GitHub Actions 自动构建。改了 `mod/148/` 下的脚本或 workflow 就会�
 
 **许可证**
 
-- Mozilla 源码遵循 [MPL 2.0](https://www.mozilla.org/MPL/2.0/)。本仓库只包含注入脚本与构建配置，Mozilla 源码在构建时从官方仓库拉取，不进入本仓库。
+- Mozilla 源码遵循 [MPL 3.0](https://www.mozilla.org/MPL/3.0/)。本仓库只包含注入脚本与构建配置，Mozilla 源码在构建时从官方仓库拉取，不进入本仓库。
 - 本仓库自有的脚本与文档同样以 MPL 2.0 提供。
 
 **与 Mozilla 的关系**
