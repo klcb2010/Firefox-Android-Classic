@@ -460,30 +460,11 @@ jobs:
           retention-days: 14
 
       - name: Drop stale release and tag if present
-        working-directory: mozilla-central
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          set -uo pipefail
-          TAG="Firefox-Android-Classic-${{ steps.ver.outputs.version }}"
-          echo "checking stale release/tag: $TAG"
-          RID="$(curl -s -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" | jq -r '.id // empty')"
-          if [[ -n "$RID" ]]; then
-            echo "deleting stale release id=$RID"
-            curl -s -X DELETE -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-              "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/${RID}"
-          fi
-          EXISTS="$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" \
-            "https://api.github.com/repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}")"
-          if [[ "$EXISTS" == "200" ]]; then
-            echo "deleting stale tag ref: $TAG"
-            curl -s -X DELETE -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-              "https://api.github.com/repos/${GITHUB_REPOSITORY}/git/refs/tags/${TAG}"
-          else
-            echo "no stale tag"
-          fi
+          bash "$GITHUB_WORKSPACE/mod/scripts/drop-stale-release.sh" "Firefox-Android-Classic-${{ steps.ver.outputs.version }}"
 
       - name: Publish GitHub Release
         permissions:
