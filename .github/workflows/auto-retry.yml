@@ -1,0 +1,82 @@
+name: Auto-retry on runner failure
+
+on:
+  workflow_run:
+    workflows: ["Build Firefox Android Classic (release)"]
+    types: [completed]
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: auto-retry
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    if: github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Guard against retry loops
+        id: guard
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FAILED_RUN_STARTED: ${{ github.event.workflow_run.created_at }}
+        run: |
+          set -uo pipefail
+          RECENT="$(curl -s -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/build-classic-debug.yml/runs?per_page=20&event=workflow_dispatch" \
+            | jq --arg since "$FAILED_RUN_STARTED" '[.workflow_runs[] | select(.created_at >= $since)] | length')"
+          echo "workflow_dispatch runs since this failure: ${RECENT:-0}"
+          if [[ "${RECENT:-0}" -gt 0 ]]; then
+            echo "already retried for this failure; skip"
+            echo "go=0" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=1" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Fetch failed run logs
+        if: steps.guard.outputs.go == '1'
+        id: logs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -uo pipefail
+          mkdir -p /tmp/logs
+          curl -sL --max-time 300 \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/logs" \
+            -o /tmp/logs.zip
+          echo "log zip: $(stat -c%s /tmp/logs.zip 2>/dev/null || echo 0) bytes"
+          unzip -o -q /tmp/logs.zip -d /tmp/logs 2>/dev/null || true
+          HIT=0
+          if grep -rqiE "runner has received a shutdown signal|the operation was canceled|runner has been shut down|lost communication with the server|the self-hosted runner lost communication" /tmp/logs 2>/dev/null; then
+            HIT=1
+          fi
+          echo "infra-failure signature found: $HIT"
+          if [[ "$HIT" == "1" ]]; then
+            grep -rhiE "runner has received a shutdown signal|the operation was canceled" /tmp/logs | head -3
+          fi
+          echo "hit=$HIT" >> "$GITHUB_OUTPUT"
+
+      - name: Re-dispatch build
+        if: steps.guard.outputs.go == '1' && steps.logs.outputs.hit == '1'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -uo pipefail
+          BODY='{"ref":"main","inputs":{"source_ref":"FIREFOX_161_0_RELEASE","classic_ref":"FIREFOX_148_0_2_RELEASE"}}'
+          CODE="$(curl -s -o /tmp/resp.txt -w '%{http_code}' -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "Content-Type: application/json" \
+            -d "$BODY" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/build-classic-debug.yml/dispatches")"
+          echo "re-dispatch http=$CODE"
+          [[ -s /tmp/resp.txt ]] && cat /tmp/resp.txt || true
+          if [[ "$CODE" != "204" ]]; then exit 1; fi
+          echo "build retried" >> $GITHUB_STEP_SUMMARY
