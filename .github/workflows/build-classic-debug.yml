@@ -45,6 +45,48 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
 
+      - name: Verify signing keystore
+        shell: bash
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KS_KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -uo pipefail
+          if [[ -z "${KS_B64:-}" ]]; then
+            echo "::warning::ANDROID_KEYSTORE_BASE64 未配置，将使用 debug 签名"
+            echo "SIGN_MODE=debug" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          B64="$(printf '%s' "$KS_B64" | tr -d '[:space:]')"
+          echo "base64 chars: ${#B64} head: ${B64:0:10}"
+          pad=$(( 4 - ${#B64} % 4 ))
+          if [[ "$pad" -ne 4 ]]; then B64="${B64}$(printf '=%.0s' $(seq 1 $pad))"; fi
+          if ! printf '%s' "$B64" | base64 -d > /tmp/release.keystore 2>/tmp/b64err; then
+            echo "::error::keystore base64 解码失败: $(cat /tmp/b64err)"; exit 1
+          fi
+          SZ="$(stat -c%s /tmp/release.keystore)"
+          MAGIC="$(od -An -tx1 -N4 /tmp/release.keystore | tr -d ' \n')"
+          echo "keystore: $SZ bytes magic=$MAGIC"
+          if [[ "$SZ" -lt 500 ]]; then echo "::error::keystore 只有 $SZ 字节，base64 可能不完整"; exit 1; fi
+          KLIST="$(keytool -list -keystore /tmp/release.keystore -storepass "${KS_STORE_PASS}" 2>&1 || true)"
+          if ! grep -qi 'PrivateKeyEntry' <<< "$KLIST"; then
+            echo "::error::keystore 打开失败（密码错？）或没有私钥条目"
+            echo "$KLIST" | head -15
+            exit 1
+          fi
+          ALIAS="${KS_KEY_ALIAS:-}"
+          if [[ -z "$ALIAS" ]] || ! grep -q "^${ALIAS}," <<< "$KLIST"; then
+            ALIAS="$(grep -i 'PrivateKeyEntry' <<< "$KLIST" | head -1 | cut -d, -f1)"
+            echo "auto-detected alias: $ALIAS"
+          fi
+          if [[ -z "$ALIAS" ]]; then echo "::error::无法确定密钥别名"; exit 1; fi
+          echo "key alias: $ALIAS"
+          echo "SIGN_MODE=keystore" >> "$GITHUB_ENV"
+          echo "RESOLVED_KEY_ALIAS=$ALIAS" >> "$GITHUB_ENV"
+          echo "签名配置验证通过，可以开始构建"
+
       - name: Resolve version name
         id: ver
         shell: bash
@@ -384,30 +426,12 @@ jobs:
           AS="$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}" "${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}" -maxdepth 5 -name apksigner -type f 2>/dev/null | head -1)"
           if [[ -z "$AS" ]]; then echo "::error::apksigner not found"; exit 1; fi
           echo "apksigner: $AS"
-          if [[ -n "${KS_B64:-}" ]]; then
-            echo "== using repository keystore (fixed signature) =="
-            B64="$(printf '%s' "$KS_B64" | tr -d '[:space:]')"
-            echo "base64 chars: ${#B64} head: ${B64:0:10}"
-            pad=$(( 4 - ${#B64} % 4 ))
-            if [[ "$pad" -ne 4 ]]; then B64="${B64}$(printf '=%.0s' $(seq 1 $pad))"; fi
-            if ! printf '%s' "$B64" | base64 -d > /tmp/release.keystore 2>/tmp/b64err; then
-              echo "::error::keystore base64 decode failed: $(cat /tmp/b64err)"
-              exit 1
+          if [[ "${SIGN_MODE:-debug}" == "keystore" ]]; then
+            echo "== using repository keystore (alias: ${RESOLVED_KEY_ALIAS:-${KS_KEY_ALIAS}}) =="
+            if [[ ! -s /tmp/release.keystore ]]; then
+              echo "::error::/tmp/release.keystore 丢失，前置验证未生效"; exit 1
             fi
-            echo "keystore: $(stat -c%s /tmp/release.keystore) bytes magic=$(od -An -tx1 -N4 /tmp/release.keystore | tr -d ' \n')"
-            ALIAS="${KS_KEY_ALIAS:-}"
-            KLIST="$(keytool -list -keystore /tmp/release.keystore -storepass "${KS_STORE_PASS}" 2>&1 || true)"
-            if [[ -z "$ALIAS" ]] || ! grep -q "^${ALIAS}," <<< "$KLIST"; then
-              AUTO="$(grep -i 'PrivateKeyEntry' <<< "$KLIST" | head -1 | cut -d, -f1)"
-              if [[ -n "$AUTO" ]]; then
-                echo "auto-detected alias: $AUTO"
-                ALIAS="$AUTO"
-              fi
-            fi
-            if [[ -z "$ALIAS" ]]; then
-              echo "::error::cannot determine key alias"; echo "$KLIST" | head -10; exit 1
-            fi
-            echo "key alias: $ALIAS"
+            ALIAS="${RESOLVED_KEY_ALIAS:-${KS_KEY_ALIAS}}"
             KP="${KS_KEY_PASS:-$KS_STORE_PASS}"
             if ! "$AS" sign --ks /tmp/release.keystore --ks-pass "pass:${KS_STORE_PASS}" --ks-key-alias "$ALIAS" --key-pass "pass:${KP}" "$APK"; then
               echo "::error::signing with repository keystore failed"
