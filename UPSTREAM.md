@@ -37,7 +37,7 @@ Mozilla 源码在构建时拉取到 runner 的 `mozilla-central/`，并按 `SOUR
 
 ## 构建与命名
 
-workflow：`.github/workflows/build-classic-debug.yml`，`main` 分支上 `mod/148/**` 或该 workflow 文件有提交时自动触发，也可手动 dispatch。
+workflow：`.github/workflows/build-classic-debug.yml`，`main` 分支上 `mod/148/**`（`*.md` 除外）或该 workflow 文件有提交时自动触发，也可手动 dispatch。改动说明文档不会产出新版本。
 
 输出命名：`Firefox-Android-Classic-<主版本>.<构建号>.apk`
 
