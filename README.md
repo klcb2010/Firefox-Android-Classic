@@ -87,7 +87,7 @@ Firefox 的 artifact build 产出的 `omni.ja` 只有 en-US，扩展的 i18n 会
 
 ## 构建流水线（`.github/workflows/build-classic-debug.yml`）
 
-触发：`main` 分支上 `mod/148/**` 或 workflow 文件本身有提交时自动触发；也可手动 dispatch（可指定 `source_ref`、`classic_ref`、`version_name`）。
+触发：`main` 分支上 `mod/148/**`（`*.md` 除外）或 workflow 文件本身有提交时自动触发（改说明文档不会产出新版本）；也可手动 dispatch（可指定 `source_ref`、`classic_ref`、`version_name`）。
 
 步骤：
 
