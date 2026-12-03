@@ -79,7 +79,7 @@ jobs:
 
           payload = {
               'token': token,
-              'title': rel['name'],
+              'title': '新版火狐诞生',
               'content': '\n'.join(rows),
               'template': 'html',
           }
