@@ -1,0 +1,25 @@
+// GitHub Actions runner 访问 Maven Central 时常被 429（Too Many Requests）限流，
+// 表现为依赖解析阶段直接失败（例如 org.jetbrains.kotlin:compose-group-mapping）。
+// 这里把官方仓库地址重写到镜像，所有 ./mach gradle 调用都会通过 ~/.gradle/init.d 自动加载。
+
+def MIRRORS = [
+    'https://repo.maven.apache.org/maven2/' : 'https://maven.aliyun.com/repository/central/',
+    'https://repo1.maven.org/maven2/'       : 'https://maven.aliyun.com/repository/central/',
+]
+
+def rewrite = { repos ->
+    repos.withType(MavenArtifactRepository).configureEach { repo ->
+        def current = repo.url.toString()
+        MIRRORS.each { from, to ->
+            if (current.startsWith(from)) {
+                repo.url = to
+                println "[maven-mirror] ${current} -> ${to}"
+            }
+        }
+    }
+}
+
+settingsEvaluated { settings ->
+    rewrite(settings.pluginManagement.repositories)
+    rewrite(settings.dependencyResolutionManagement.repositories)
+}
