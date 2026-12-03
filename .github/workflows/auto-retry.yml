@@ -54,7 +54,7 @@ jobs:
             -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/logs" \
             -o /tmp/logs.zip
-          echo "log zip: $(stat -c%s /tmp/logs.zip 2>/dev/null || echo 0) bytes"
+          echo "log zip: $(stat -c%s /tmp/logs.zip 2>/dev/null || echo 0) bytes" || true
           unzip -o -q /tmp/logs.zip -d /tmp/logs 2>/dev/null || true
           HIT=0
           if [[ "${CONCLUSION:-}" == "cancelled" ]]; then
@@ -66,7 +66,7 @@ jobs:
           fi
           echo "infra-failure signature found: $HIT"
           if [[ "$HIT" == "1" ]]; then
-            grep -rhiE "runner has received a shutdown signal|the operation was canceled" /tmp/logs | head -3
+            grep -rhiE "runner has received a shutdown signal|the operation was canceled" /tmp/logs 2>/dev/null | head -3 || true
           fi
           echo "hit=$HIT" >> "$GITHUB_OUTPUT"
 
@@ -84,6 +84,6 @@ jobs:
             -d "$BODY" \
             "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/build-classic-debug.yml/dispatches")"
           echo "re-dispatch http=$CODE"
-          [[ -s /tmp/resp.txt ]] && cat /tmp/resp.txt || true
+          if [[ -s /tmp/resp.txt ]]; then cat /tmp/resp.txt; fi
           if [[ "$CODE" != "204" ]]; then exit 1; fi
           echo "build retried" >> $GITHUB_STEP_SUMMARY
