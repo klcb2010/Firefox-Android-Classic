@@ -1,4 +1,3 @@
-# build pipeline
 name: Build Firefox Android Classic (release)
 
 on:
