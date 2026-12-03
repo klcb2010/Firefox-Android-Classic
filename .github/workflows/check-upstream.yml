@@ -20,23 +20,33 @@ jobs:
       - name: Find latest official Firefox release tag
         id: latest
         env:
-          CURRENT_SOURCE_REF: FIREFOX_161_0_RELEASE
+          CURRENT_SOURCE_REF: FIREFOX_161_0_1_RELEASE
         run: |
           set -euo pipefail
+          # tag 末尾的 _RELEASE 会让 sort -V 把 161.0 排到 161.0.1 之后，
+          # 所以先把 FIREFOX_161_0_1_RELEASE 转成 161.0.1 再比较。
+          to_version() { printf '%s' "$1" | sed -E 's/^FIREFOX_//; s/_RELEASE$//; s/_/./g'; }
+
           LATEST_TAG="$(git ls-remote --tags --refs https://github.com/mozilla-firefox/firefox.git \
             | awk -F/ '{print $NF}' \
             | grep -E '^FIREFOX_[0-9]+_[0-9]+(_[0-9]+)?_RELEASE$' \
-            | sort -V | tail -n 1)"
+            | while IFS= read -r t; do printf '%s %s\n' "$(to_version "$t")" "$t"; done \
+            | sort -V -k1,1 \
+            | tail -n 1 \
+            | awk '{print $2}')"
 
           if [[ -z "$LATEST_TAG" ]]; then
             echo "::error::没有找到 Firefox 正式版 release tag"
             exit 1
           fi
 
-          NEWEST="$(printf '%s\n%s\n' "$CURRENT_SOURCE_REF" "$LATEST_TAG" | sort -V | tail -n 1)"
+          CURRENT_VERSION="$(to_version "$CURRENT_SOURCE_REF")"
+          LATEST_VERSION="$(to_version "$LATEST_TAG")"
+          echo "current=$CURRENT_VERSION latest=$LATEST_VERSION"
           echo "latest_tag=$LATEST_TAG" >> "$GITHUB_OUTPUT"
 
-          if [[ "$NEWEST" != "$LATEST_TAG" || "$LATEST_TAG" == "$CURRENT_SOURCE_REF" ]]; then
+          NEWEST="$(printf '%s\n%s\n' "$CURRENT_VERSION" "$LATEST_VERSION" | sort -V | tail -n 1)"
+          if [[ "$NEWEST" == "$CURRENT_VERSION" ]]; then
             echo "has_update=false" >> "$GITHUB_OUTPUT"
             echo "当前基准 $CURRENT_SOURCE_REF，官方最新版本 $LATEST_TAG，无需构建"
             exit 0
