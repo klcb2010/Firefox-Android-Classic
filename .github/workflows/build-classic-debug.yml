@@ -21,7 +21,6 @@ on:
       version_name:
         description: "Output APK / artifact version suffix（留空 = 自动递增）"
         required: false
-        default: ""
 
 permissions:
   contents: write
@@ -467,8 +466,6 @@ jobs:
           bash "$GITHUB_WORKSPACE/mod/scripts/drop-stale-release.sh" "Firefox-Android-Classic-${{ steps.ver.outputs.version }}"
 
       - name: Publish GitHub Release
-        permissions:
-          contents: write
         uses: softprops/action-gh-release@v2
         with:
           tag_name: Firefox-Android-Classic-${{ steps.ver.outputs.version }}
