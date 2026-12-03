@@ -1299,7 +1299,7 @@ for name in ["MenuFragment.kt", "MenuDialogFragment.kt"]:
     # 注意不能用 status_bar_height 资源：它会包含刘海/挖孔区，比真实 inset 大 10~15dp，
     # 导致菜单整体下移；这里改用 ViewCompat 拿到的实际 systemBars inset。
     new = (
-        "expandedOffset = (70 * resources.displayMetrics.density).toInt() +\n"
+        "expandedOffset = (54 * resources.displayMetrics.density).toInt() +\n"
         "                (androidx.core.view.ViewCompat.getRootWindowInsets(it)\n"
         "                    ?.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())?.top ?: 0)"
     )
