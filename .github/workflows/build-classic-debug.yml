@@ -27,7 +27,7 @@ permissions:
   actions: write
 
 concurrency:
-  group: firefox-classic-debug-build-v3
+  group: firefox-classic-debug-build-v4
   cancel-in-progress: true
 
 jobs:
