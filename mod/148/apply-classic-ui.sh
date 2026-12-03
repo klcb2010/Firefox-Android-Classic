@@ -1295,14 +1295,13 @@ for name in ["MenuFragment.kt", "MenuDialogFragment.kt"]:
         continue
     t = p.read_text(encoding="utf-8")
     old = "expandedOffset = (72 * resources.displayMetrics.density).toInt()"
-    # 经典 UI：菜单顶边贴合工具栏底边 = 状态栏高度 + 工具栏高度（约 70dp），
-    # 主页搜索栏与浏览页地址栏下沿一致，这样两处都不再露出底色缝隙。
+    # 经典 UI：菜单顶边 = 系统栏 inset + 工具栏高度（72dp）。
+    # 注意不能用 status_bar_height 资源：它会包含刘海/挖孔区，比真实 inset 大 10~15dp，
+    # 导致菜单整体下移；这里改用 ViewCompat 拿到的实际 systemBars inset。
     new = (
-        "expandedOffset = (70 * resources.displayMetrics.density).toInt() + run {\n"
-        "                val statusBarHeightId = resources.getIdentifier(\"status_bar_height\", \"dimen\", \"android\")\n"
-        "                if (statusBarHeightId > 0) resources.getDimensionPixelSize(statusBarHeightId)"
-        " else (32 * resources.displayMetrics.density).toInt()\n"
-        "            }"
+        "expandedOffset = (72 * resources.displayMetrics.density).toInt() +\n"
+        "                (androidx.core.view.ViewCompat.getRootWindowInsets(it)\n"
+        "                    ?.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())?.top ?: 0)"
     )
     if old in t:
         p.write_text(t.replace(old, new, 1), encoding="utf-8")
