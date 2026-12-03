@@ -24,6 +24,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: firefox-classic-debug-build-v2
@@ -481,6 +482,14 @@ jobs:
           draft: false
           prerelease: false
           generate_release_notes: false
+
+      - name: Trigger release notification
+        if: success()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          bash "$GITHUB_WORKSPACE/mod/scripts/notify-release.sh" "Firefox-Android-Classic-${{ steps.ver.outputs.version }}"
 
       - name: Remove generated build output while preserving cached source
         if: always()
