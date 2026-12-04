@@ -1,6 +1,6 @@
 # Firefox-Android-Classic
 
-<img width="691" height="1500" alt="205810koym2m9k9vxmyc92" src="https://github.com/user-attachments/assets/519ee416-1ab6-4a24-bfd0-f14a7a9d70aa" />
+
 <img width="691" height="1500" alt="205807qer16zr6eeg1x61w" src="https://github.com/user-attachments/assets/4e852ee8-d07f-4a05-a7c7-ef2e3de47d07" />
 
 
