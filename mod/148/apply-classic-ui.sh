@@ -819,8 +819,11 @@ p = pathlib.Path(sys.argv[1])
 if not p.exists():
     raise SystemExit(0)
 t = p.read_text(encoding="utf-8")
+accessor = "args.accessPoint" if p.name == "MenuFragment.kt" else "args.accesspoint"
 old = "                                sheet.translationX = (parentWidth - sheet.width).toFloat()"
-new = ("                                val edgeMargin = (12 * sheet.resources.displayMetrics.density).toInt()\n"
+new = ("                                // 经典 UI：主页菜单右侧多留一些，网页保持原样。\n"
+       "                                val classicEdgeDp = if (" + accessor + " == MenuAccessPoint.Home) 61 else 12\n"
+       "                                val edgeMargin = (classicEdgeDp * sheet.resources.displayMetrics.density).toInt()\n"
        "                                sheet.translationX =\n"
        "                                    (parentWidth - sheet.width - edgeMargin).toFloat()")
 if old in t:
