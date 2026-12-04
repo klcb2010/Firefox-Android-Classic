@@ -806,35 +806,6 @@ p.write_text(t, encoding="utf-8")
 print("经典 UI：菜单分割线已加入")
 PYDIVIDER
 
-# ---
-# 经典 UI：右移量留出右侧边距（之前贴边过头）。
-# ---
-for CLASSIC_MENU_FILE in \
-  "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuFragment.kt" \
-  "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuDialogFragment.kt"
-do
-python3 - "$CLASSIC_MENU_FILE" <<'PYEDGE'
-import sys, pathlib
-p = pathlib.Path(sys.argv[1])
-if not p.exists():
-    raise SystemExit(0)
-t = p.read_text(encoding="utf-8")
-accessor = "args.accessPoint" if p.name == "MenuFragment.kt" else "args.accesspoint"
-old = "                                sheet.translationX = (parentWidth - sheet.width).toFloat()"
-new = ("                                // 经典 UI：主页菜单右侧多留一些，网页保持原样。\n"
-       "                                val classicEdgeDp = if (" + accessor + " == MenuAccessPoint.Home) 61 else 12\n"
-       "                                val edgeMargin = (classicEdgeDp * sheet.resources.displayMetrics.density).toInt()\n"
-       "                                sheet.translationX =\n"
-       "                                    (parentWidth - sheet.width - edgeMargin).toFloat()")
-if old in t:
-    p.write_text(t.replace(old, new, 1), encoding="utf-8")
-    print("经典 UI：%s 右侧边距已留出 12dp" % p.name)
-elif "edgeMargin" in t:
-    print("经典 UI：%s 已留边距，跳过" % p.name)
-else:
-    print("::warning::" + ("%s：边距锚点未命中" % p.name) + "；跳过该补丁"); raise SystemExit(0)
-PYEDGE
-done
 
 # ---
 # 经典 UI：全部列表项统一为「无自身背景 + 分割线」（148 的统一背景观感）。
@@ -885,29 +856,6 @@ else:
 PYLIBBG
 
 
-# ---
-# 经典 UI：菜单右侧留白加大到 24dp，避免看起来超出屏幕。
-# ---
-for CLASSIC_MENU_FILE in \
-  "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuFragment.kt" \
-  "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuDialogFragment.kt"
-do
-python3 - "$CLASSIC_MENU_FILE" <<'PYMARGIN'
-import sys, pathlib
-p = pathlib.Path(sys.argv[1])
-if not p.exists():
-    raise SystemExit(0)
-t = p.read_text(encoding="utf-8")
-if "(24 * sheet.resources.displayMetrics.density)" in t:
-    print("经典 UI：%s 边距已是 24dp，跳过" % p.name)
-    raise SystemExit(0)
-old = "(12 * sheet.resources.displayMetrics.density)"
-if old not in t:
-    print("::warning::" + ("%s：边距锚点未命中" % p.name) + "；跳过该补丁"); raise SystemExit(0)
-p.write_text(t.replace(old, "(24 * sheet.resources.displayMetrics.density)", 1), encoding="utf-8")
-print("经典 UI：%s 边距改为 24dp" % p.name)
-PYMARGIN
-done
 
 # ---
 # 经典 UI：账号（登录）项去掉自带背景，改为统一背景 + 分割线。
