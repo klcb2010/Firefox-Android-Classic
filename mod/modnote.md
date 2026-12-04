@@ -46,7 +46,9 @@
 
 - 入口切回 148 的 `MenuDialogFragment`，内容从 2x2 宫格恢复为纵向列表
 - 浮层：窄卡片、贴右、贴顶展开（`fitToContents=false` + 全屏 maxHeight），顶部拖拽横条去掉，顶部圆角改直角，条目背景统一为一块大底 + 细分割线
-- 宽度：dimen 收窄，右侧留白 24dp，条目内边距 16→24dp
+- 宽度：主页 265dp、网页 300dp。`calculateMenuSheetWidth()` 里对 `MenuAccessPoint.Home` 提前 `return (265 * density).toInt()`，其余走 dimen `browser_menu_max_width = 300dp`
+- 贴右显示：主页右边距 0、网页 12dp；网页菜单内容右侧再内缩 28dp，避免行尾状态文字/下拉箭头贴边被裁
+- 行尾「未启用」徽标与扩展下拉按钮去掉胶囊背景，只留文字与箭头
 - 「更多」默认展开；扩展行隐藏安装数量、保留展开箭头
 - 恢复「退出 Firefox」，不受 `showQuitMenu` 与用户自定义布局影响
 - 删除：翻译页面、反馈网站问题、在应用中打开、添加到主屏幕、打印、另存为 PDF、保存到收藏集
@@ -66,6 +68,15 @@ expandedOffset = (when (args.accessPoint) { MenuAccessPoint.Home -> 56; else -> 
 - **不能用 `status_bar_height` 资源**：它包含刘海/挖孔区，比真实 inset 大 10~15dp，会让菜单整体下移
 - 主页 56dp、网页 64dp。网页多出的 8dp 是因为地址栏下方有一条全宽遮罩带，菜单是窄卡片遮不住整条，只能把顶边落在遮罩带下沿
 - R8 会把这段 when 编译进合成类 `MenuFragment$$ExternalSyntheticLambda0.onShow()`，并且**有两块同构代码**（`:cond_229` 来自 `MenuDialogFragment`、`:cond_369` 来自 `MenuFragment`），手动改 dex 时两块都要改
+
+**菜单宽度与水平位置（重点调参项）**
+
+- 宽度在 `calculateMenuSheetWidth()`：161 里**两个菜单都走 `MenuDialogFragment`**（`HomeActivity` 创建的是 `ActionGlobalMenuDialogFragment`），只在 `MenuFragment.kt` 加分支不会生效，两个文件都要打
+- `browser_menu_max_width` 只是**上限**，内容比它窄时菜单按内容宽（wrap）显示，不会撑到该值；要变窄必须靠提前 `return` 固定 dp
+- 水平位置在同文件 onShow（`bottomSheet?.setBackgroundResource(...)` 之后）：`translationX = parentWidth - sheet.width - edgeMargin`，主页 `edgeMargin = 0`、网页 12dp
+- 网页右侧 28dp 内缩在同一处：`sheet.setPadding(left, top, paddingRight + 28dp, bottom)`
+- 实测：主页 265dp 时「管理备份和同步的内容」正好贴右边缘；网页 300dp 时行尾按钮需要 28dp 内缩才不被裁
+- 行尾背景：徽标走 `MenuItem.kt` 的 `Badge()`（`.clip(CircleShape)` + `.background(getBadgeColor(state))`），扩展下拉走 `ExtensionsMenuItem.kt` 的 `NumberedChevronBadge()`（`.background(surfaceContainerHigh, shapes.large)`），两处都删掉背景即可
 
 ### 4. 标签页管理顶栏
 
@@ -181,6 +192,14 @@ scripts/inspect-ui.sh         本地排查：列出相关 Fenix / Android Compon
 2. 类名形如 `Lorg/mozilla/fenix/components/menu/MenuFragment$$ExternalSyntheticLambda0;`
 3. 常量结构：`:cond_XXX` 前是 `const/16 v7, 0x36`（Home），`:cond_XXX` 后是 `const/16 v7, 0x37`（else）；hex 就是 dp 值
 4. 改完重签，验证满意后再写回 `apply-classic-ui.sh`
+
+**菜单宽度 / 内缩（dex 直接改）**
+
+1. 宽度：`Lorg/mozilla/fenix/components/menu/MenuDialogFragment;->calculateMenuSheetWidth()I` 和 `MenuFragment;->calculateMenuSheetWidth$1()I`，在 `.registers N` 之后插入 Home 分支，`return (dp * density).toInt()`；Home 用 `const v1, 0x43848000`（265.0f），网页继续走 dimen 300dp（`0x43960000`）
+2. 网页内缩：新增类 `Lorg/mozilla/fenix/ext/ClassicMenuPad;`，方法 `apply(Ljava/lang/Object;Ljava/lang/Object;)V` 里判 `toString().equals("Browser")` 后 `setPadding(left, top, paddingRight + 28dp, bottom)`；在 `ToolbarKt$$ExternalSyntheticLambda0;->run()V` 的 `:pswitch_9d  #0xf` 分支开头插 6 行调用（`iget-object v5, f$1` → cast → `getArgs().accesspoint` → `iget-object v0, f$0` → `invoke-static {v0, v5}, ClassicMenuPad->apply`）
+3. 坑：`run()` 是 `.registers 7`，**`p0` 落在 `v6`**；拿 `v6` 存临时值会覆盖 this，运行时报 `cannot access instance field f$0 from object of type Object`
+4. 坑：常量一律用 `const vX, 0xXXXXXXXX`；`const/high16` 只写高 16 位，265.0f（`0x43848000`）这类低 16 位非 0 会报 `Low 16 bits must be zeroed out`
+5. 常用 dp→float hex：28=`0x41E00000`、265=`0x43848000`、300=`0x43960000`、380=`0x43BE0000`
 
 ---
 
