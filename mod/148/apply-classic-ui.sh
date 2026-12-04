@@ -721,6 +721,28 @@ else:
 PYDIMEN
 
 # ---
+# 经典 UI：主页菜单再单独收窄到 225dp（网页菜单维持 dimen 的 300dp）。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuFragment.kt" <<'PYWIDTH'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+anchor = "        // We only want to restrict the width of the menu if the device is in landscape mode AND the"
+addition = """        // 经典 UI：主页菜单收窄至 225dp，网页菜单维持 300dp。
+        if (args.accessPoint == MenuAccessPoint.Home) {
+            return (225 * resources.displayMetrics.density).toInt()
+        }
+""" + anchor
+if anchor in t and "经典 UI：主页菜单收窄" not in t:
+    p.write_text(t.replace(anchor, addition, 1), encoding="utf-8")
+    print("经典 UI：主页菜单宽度收窄为 225dp")
+elif "经典 UI：主页菜单收窄" in t:
+    print("经典 UI：主页菜单宽度已是 225dp，跳过")
+else:
+    print("::warning::" + "主页菜单宽度适配失败：calculateMenuSheetWidth 锚点未命中" + "；跳过该补丁"); raise SystemExit(0)
+PYWIDTH
+
+# ---
 # 经典 UI：菜单浮层贴右显示（BottomSheetBehavior 默认左对齐）。
 # ---
 for CLASSIC_MENU_FILE in \
