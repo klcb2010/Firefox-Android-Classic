@@ -738,14 +738,20 @@ if "经典 UI：窄卡片贴右" in t:
     print("经典 UI：%s 已贴右，跳过" % p.name)
     raise SystemExit(0)
 anchor = "                    bottomSheet?.setBackgroundResource(R.drawable.bottom_sheet_with_top_rounded_corners)"
+accessor = "args.accessPoint" if p.name == "MenuFragment.kt" else "args.accesspoint"
 addition = anchor + """
 
-                    // 经典 UI：窄卡片贴右显示。
+                    // 经典 UI：窄卡片贴右显示。主页贴满右边缘，网页保留 12dp 边距。
                     bottomSheet?.let { sheet ->
                         sheet.post {
                             val parentWidth = (sheet.parent as? View)?.width ?: 0
                             if (parentWidth > 0 && sheet.width > 0) {
-                                sheet.translationX = (parentWidth - sheet.width).toFloat()
+                                val classicEdgeDp =
+                                    if (""" + accessor + """ == MenuAccessPoint.Browser) 12 else 0
+                                val edgeMargin =
+                                    (classicEdgeDp * sheet.resources.displayMetrics.density).toInt()
+                                sheet.translationX =
+                                    (parentWidth - sheet.width - edgeMargin).toFloat()
                             }
                         }
                     }"""
