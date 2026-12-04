@@ -721,26 +721,37 @@ else:
 PYDIMEN
 
 # ---
-# 经典 UI：主页菜单再单独收窄到 225dp（网页菜单维持 dimen 的 300dp）。
+# 经典 UI：菜单宽度按来源区分——主页 265dp，网页 300dp（与 dimen 一致）。
+# MenuFragment（Compose 菜单）与 MenuDialogFragment（现用）都要打。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuFragment.kt" <<'PYWIDTH'
+for CLASSIC_WIDTH_FILE in \
+  "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuFragment.kt" \
+  "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuDialogFragment.kt"
+do
+python3 - "$CLASSIC_WIDTH_FILE" <<'PYWIDTH'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
+if not p.exists():
+    print("跳过（文件不存在）：%s" % p.name)
+    raise SystemExit(0)
 t = p.read_text(encoding="utf-8")
+if "经典 UI：主页菜单 265dp" in t:
+    print("经典 UI：%s 菜单宽度已处理，跳过" % p.name)
+    raise SystemExit(0)
 anchor = "        // We only want to restrict the width of the menu if the device is in landscape mode AND the"
-addition = """        // 经典 UI：主页菜单收窄至 225dp，网页菜单维持 300dp。
-        if (args.accessPoint == MenuAccessPoint.Home) {
-            return (225 * resources.displayMetrics.density).toInt()
-        }
-""" + anchor
-if anchor in t and "经典 UI：主页菜单收窄" not in t:
-    p.write_text(t.replace(anchor, addition, 1), encoding="utf-8")
-    print("经典 UI：主页菜单宽度收窄为 225dp")
-elif "经典 UI：主页菜单收窄" in t:
-    print("经典 UI：主页菜单宽度已是 225dp，跳过")
-else:
-    print("::warning::" + "主页菜单宽度适配失败：calculateMenuSheetWidth 锚点未命中" + "；跳过该补丁"); raise SystemExit(0)
+accessor = "args.accessPoint" if p.name == "MenuFragment.kt" else "args.accesspoint"
+addition = (
+    "        // 经典 UI：主页菜单 265dp（贴右），网页菜单维持 dimen 的 300dp。\n"
+    "        if (" + accessor + " == MenuAccessPoint.Home) {\n"
+    "            return (265 * resources.displayMetrics.density).toInt()\n"
+    "        }\n"
+) + anchor
+if anchor not in t:
+    print("::warning::" + ("%s：菜单宽度锚点未命中" % p.name) + "；跳过该补丁"); raise SystemExit(0)
+p.write_text(t.replace(anchor, addition, 1), encoding="utf-8")
+print("经典 UI：%s 菜单宽度已处理（Home 265dp）" % p.name)
 PYWIDTH
+done
 
 # ---
 # 经典 UI：菜单浮层贴右显示（BottomSheetBehavior 默认左对齐）。
@@ -774,6 +785,17 @@ addition = anchor + """
                                     (classicEdgeDp * sheet.resources.displayMetrics.density).toInt()
                                 sheet.translationX =
                                     (parentWidth - sheet.width - edgeMargin).toFloat()
+                                if (""" + accessor + """ == MenuAccessPoint.Browser) {
+                                    // 经典 UI：网页菜单右侧再内缩 28dp，避免行尾按钮贴边被裁。
+                                    val classicPad =
+                                        (28 * sheet.resources.displayMetrics.density).toInt()
+                                    sheet.setPadding(
+                                        sheet.paddingLeft,
+                                        sheet.paddingTop,
+                                        sheet.paddingRight + classicPad,
+                                        sheet.paddingBottom,
+                                    )
+                                }
                             }
                         }
                     }"""
@@ -834,6 +856,54 @@ p.write_text(t, encoding="utf-8")
 print("经典 UI：菜单分割线已加入")
 PYDIVIDER
 
+
+# ---
+# 经典 UI：行尾徽标/下拉按钮去掉胶囊背景（148 风格，只留文字与箭头）。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MenuItem.kt" <<'PYBTNBG'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+if "经典 UI：徽标无背景" in t:
+    print("经典 UI：徽标背景已处理过，跳过")
+    raise SystemExit(0)
+old = (
+    "                .clip(CircleShape)\n"
+    "                .background(color = getBadgeColor(state))\n"
+)
+new = "                // 经典 UI：徽标无背景，只保留文字。\n"
+if t.count(old) != 1:
+    print("::warning::" + ("Badge 背景锚点匹配 %d 次" % t.count(old)) + "；跳过该补丁"); raise SystemExit(0)
+p.write_text(t.replace(old, new, 1), encoding="utf-8")
+print("经典 UI：徽标背景已去掉")
+PYBTNBG
+
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/ExtensionsMenuItem.kt" <<'PYCHEVBG'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+if not p.exists():
+    print("跳过（文件不存在）：%s" % p.name)
+    raise SystemExit(0)
+t = p.read_text(encoding="utf-8")
+if "经典 UI：下拉按钮无背景" in t:
+    print("经典 UI：扩展下拉按钮背景已处理过，跳过")
+    raise SystemExit(0)
+old = (
+    "            Modifier.background(\n"
+    "                    color = MaterialTheme.colorScheme.surfaceContainerHigh,\n"
+    "                    shape = MaterialTheme.shapes.large,\n"
+    "                )\n"
+    "                .padding(\n"
+)
+new = (
+    "            // 经典 UI：下拉按钮无背景。\n"
+    "            Modifier.padding(\n"
+)
+if t.count(old) != 1:
+    print("::warning::" + ("扩展下拉背景锚点匹配 %d 次" % t.count(old)) + "；跳过该补丁"); raise SystemExit(0)
+p.write_text(t.replace(old, new, 1), encoding="utf-8")
+print("经典 UI：扩展下拉按钮背景已去掉")
+PYCHEVBG
 
 # ---
 # 经典 UI：全部列表项统一为「无自身背景 + 分割线」（148 的统一背景观感）。
