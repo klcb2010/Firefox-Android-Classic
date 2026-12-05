@@ -97,11 +97,14 @@ expandedOffset = (when (args.accessPoint) { MenuAccessPoint.Home -> 56; else -> 
 **快捷方式长按拖动排序**
 
 - 数据层完全不动（不改 `ShortcutsStore` / middleware / provider）：新增 `ShortcutsOrderStorage`，SharedPreferences `classic_shortcuts_order` 里存 `url\nurl\n...`，渲染时已知项按表排、新项追加末尾，表为空等同于原生
-- 拖动状态在 `ShortcutDragState`（`home/topsites/ui/`）：记录被拖项、累计位移、每格 `boundsInRoot()`，松手用「被拖项原中心 + 位移」找最近格子中心作为落点
+- 拖动状态在 `ShortcutDragState(columns)`（`home/topsites/ui/`）：记录被拖项、累计位移 `offset`、每格 `boundsInRoot()`
+- **落点用纯位移换算，不用坐标**：`colShift = round(offset.x / fromRect.width)`、`rowShift = round(offset.y / fromRect.height)`，`target = from + rowShift*columns + colShift`，再 `coerceIn(0, bounds.size-1)`。坐标法（手指 root 位置 / 被拖项中心+位移）试过两版都失败：主页纵向滚动和 `graphicsLayer` 平移会让根坐标偏移，表现为「向下、向左拖会被弹回、只有向上向右有效」；位移法完全对称，四个方向都对
+- **交换是点对点**：`moved = list[from]; list[from] = list[to]; list[to] = moved`（不是 `add(to, removeAt(from))` 的插入式移动，那样会把中间的格子整体推一格）
 - `Shortcuts.kt` 的 `itemsIndexed` 外面包一层 `ReorderableShortcutCell`（`zIndex` + `graphicsLayer` 位移/1.04 缩放 + `onGloballyPositioned` 登记位置）
 - `TopSites.kt` 的 `TopSiteItem` 只加一个默认参数 `dismissMenu: Boolean = false` + `LaunchedEffect(dismissMenu)`，拖动开始时收起长按菜单
-- 手势不能用 `detectDragGesturesAfterLongPress`：它和 `combinedClickable`、主页纵向滚动抢事件，长按后收不到 move（表现为「菜单闪一下、拖不动」）。改成自己接管：`while(true){ awaitPointerEventScope { ... } }` + `awaitFirstDown` + `withTimeout(longPressTimeoutMillis)` 捕 `PointerEventTimeoutCancellationException` 判长按，全程用 `PointerEventPass.Initial`，位移累计超过 24px 才真正 `start()` 并 `consume()`
-- 需要的 import：`boundsInRoot`（Androidx Compose 1.x 里是扩展函数，漏 import 会 `Unresolved reference`）、`PointerEventPass`、`positionChange`、`awaitFirstDown`（在 `androidx.compose.foundation.gestures`）
+- 手势不能用 `detectDragGesturesAfterLongPress`：它和 `combinedClickable`、主页纵向滚动抢事件，长按后收不到 move（表现为「菜单闪一下、拖不动」）。改成自己接管：`while(true){ awaitPointerEventScope { ... } }` + `awaitFirstDown` + `withTimeout(longPressTimeoutMillis)` 捕 `PointerEventTimeoutCancellationException` 判长按，全程用 `PointerEventPass.Initial`，位移累计超过 24px 才真正 `start()`
+- `consume()` 放在读完 `positionChange()` 之后、每帧都调：长按后立刻吞掉移动，主页就不会跟着滚（否则向下拖时页面滚动会让落点偏）
+- 需要的 import 容易漏：`boundsInRoot`（Compose 的扩展函数，漏了直接 `Unresolved reference`）、`PointerEventPass`、`positionChange`、`awaitFirstDown`（在 `androidx.compose.foundation.gestures`）、`kotlin.math.roundToInt`（**要加在 `ShortcutDragState.kt` 里**，加错文件会编译失败）
 
 
 ### 6. 工具栏
