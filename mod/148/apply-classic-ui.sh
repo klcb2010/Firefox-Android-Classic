@@ -2325,3 +2325,47 @@ else:
 p.write_text(t, encoding="utf-8")
 print("经典 UI：标签页顶栏已移除私密入口（索引调整 %d 处）" % index_count)
 PYTABSTRAY
+
+# ---
+# 经典 UI：扩展行右侧下拉箭头右内缩（视觉上与「未启用」的「用」字对齐）。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/ExtensionsMenuItem.kt" <<'PYCHEVPAD'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+if not p.exists():
+    print("跳过（文件不存在）：%s" % p.name)
+    raise SystemExit(0)
+t = p.read_text(encoding="utf-8")
+if "经典 UI：下拉箭头右内缩" in t:
+    print("经典 UI：下拉箭头右内缩已存在，跳过")
+    raise SystemExit(0)
+old = "                    end = 2.dp,"
+new = "                    end = 16.dp,  // 经典 UI：下拉箭头右内缩"
+if t.count(old) != 1:
+    print("::warning::" + ("下拉箭头 padding 锚点匹配 %d 次" % t.count(old)) + "；跳过该补丁"); raise SystemExit(0)
+p.write_text(t.replace(old, new, 1), encoding="utf-8")
+print("经典 UI：下拉箭头右内缩 16dp")
+PYCHEVPAD
+
+# ---
+# 经典 UI：下载完成不再点亮工具栏菜单按钮的蓝点。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/appstate/AppStoreReducer.kt" <<'PYDLDOT'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+if not p.exists():
+    print("跳过（文件不存在）：%s" % p.name)
+    raise SystemExit(0)
+t = p.read_text(encoding="utf-8")
+if "经典 UI：下载完成不点亮蓝点" in t:
+    print("经典 UI：下载蓝点补丁已存在，跳过")
+    raise SystemExit(0)
+old = ("                    supportedMenuNotifications =\n"
+       "                        state.supportedMenuNotifications + SupportedMenuNotifications.Downloads,")
+new = ("                    // 经典 UI：下载完成不点亮蓝点。\n"
+       "                    supportedMenuNotifications = state.supportedMenuNotifications,")
+if t.count(old) != 1:
+    print("::warning::" + ("下载通知锚点匹配 %d 次" % t.count(old)) + "；跳过该补丁"); raise SystemExit(0)
+p.write_text(t.replace(old, new, 1), encoding="utf-8")
+print("经典 UI：下载完成不再点亮蓝点")
+PYDLDOT
