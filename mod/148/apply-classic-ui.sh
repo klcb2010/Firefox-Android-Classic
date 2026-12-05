@@ -2430,6 +2430,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import kotlin.math.roundToInt
 
 /** 经典 UI：快捷方式拖动排序状态（被拖项、累计位移、各格在根坐标里的位置）。 */
 @Stable
@@ -2500,7 +2501,6 @@ new_imp = (
     "import androidx.compose.runtime.setValue\n"
     "import androidx.compose.foundation.gestures.awaitFirstDown\n"
     "import kotlinx.coroutines.withTimeout\n"
-    "import kotlin.math.roundToInt\n"
     "import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException\n"
     "import androidx.compose.ui.input.pointer.PointerEventPass\n"
     "import androidx.compose.ui.input.pointer.positionChange\n"
