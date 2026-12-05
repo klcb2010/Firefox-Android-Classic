@@ -2433,7 +2433,7 @@ import androidx.compose.ui.geometry.Rect
 
 /** 经典 UI：快捷方式拖动排序状态（被拖项、累计位移、各格在根坐标里的位置）。 */
 @Stable
-class ShortcutDragState {
+class ShortcutDragState(private val columns: Int) {
     var draggingIndex by mutableStateOf<Int?>(null)
         private set
 
@@ -2472,27 +2472,14 @@ class ShortcutDragState {
 
     fun targetIndex(): Int? {
         val from = draggingIndex ?: return null
-        // 手指所在的格子优先；没有命中（例如拖到空隙）再退回最近格中心。
-        val point = finger
-        if (point != null) {
-            var inside: Int? = null
-            bounds.forEach { (index, rect) ->
-                if (inside == null && rect.contains(point)) inside = index
-            }
-            inside?.let { return it }
-        }
         val fromRect = bounds[from] ?: return null
-        val center = fromRect.center + offset
-        var best = from
-        var bestDistance = Float.MAX_VALUE
-        bounds.forEach { (index, rect) ->
-            val distance = (rect.center - center).getDistanceSquared()
-            if (distance < bestDistance) {
-                bestDistance = distance
-                best = index
-            }
-        }
-        return best
+        if (fromRect.width <= 0f || fromRect.height <= 0f) return from
+        // 纯位移换算：位移除以格子尺寸得到行列偏移，不依赖任何坐标，杜绝滚动/平移干扰。
+        val colShift = (offset.x / fromRect.width).roundToInt()
+        val rowShift = (offset.y / fromRect.height).roundToInt()
+        if (colShift == 0 && rowShift == 0) return from
+        val maxIndex = (bounds.size - 1).coerceAtLeast(0)
+        return (from + rowShift * columns + colShift).coerceIn(0, maxIndex)
     }
 }
 KOTLIN_DRAG_STATE
@@ -2513,6 +2500,7 @@ new_imp = (
     "import androidx.compose.runtime.setValue\n"
     "import androidx.compose.foundation.gestures.awaitFirstDown\n"
     "import kotlinx.coroutines.withTimeout\n"
+    "import kotlin.math.roundToInt\n"
     "import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException\n"
     "import androidx.compose.ui.input.pointer.PointerEventPass\n"
     "import androidx.compose.ui.input.pointer.positionChange\n"
@@ -2539,7 +2527,7 @@ new_grid = (
     "    var orderedSites by remember(topSites) {\n"
     "        mutableStateOf(ShortcutsOrderStorage.sorted(context, topSites))\n"
     "    }\n"
-    "    val dragState = remember { ShortcutDragState() }\n"
+    "    val dragState = remember(layout.columns) { ShortcutDragState(layout.columns) }\n"
     "    val finishReorder = {\n"
     "        val from = dragState.draggingIndex\n"
     "        val to = dragState.targetIndex()\n"
@@ -2656,16 +2644,12 @@ t = t + (
     "                            if (isLongPress) {\n"
     "                                var started = false\n"
     "                                var travelled = Offset.Zero\n"
-    "                                val startRoot = myCoords?.localToRoot(down.position)\n"
     "                                while (true) {\n"
     "                                    val event = awaitPointerEvent(PointerEventPass.Initial)\n"
     "                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break\n"
     "                                    if (!change.pressed) break\n"
     "                                    val delta = change.positionChange()\n"
     "                                    travelled += delta\n"
-    "                                    // 长按后立刻吞掉移动事件，避免主页纵向滚动把落点坐标带偏\n"
-    "                                    // （向下拖时页面会跟着滚，表现为只能单向交换）。\n"
-    "                                    change.consume()\n"
     "                                    if (!started && travelled.getDistance() > 24f) {\n"
     "                                        started = true\n"
     "                                        state.start(index)\n"
@@ -2673,9 +2657,15 @@ t = t + (
     "                                    } else if (started) {\n"
     "                                        state.drag(delta)\n"
     "                                    }\n"
-    "                                    if (started && startRoot != null) {\n"
-    "                                        state.moveFinger(startRoot + state.offset)\n"
+    "                                    if (started) {\n"
+    "                                        // 手指位置直接由布局坐标换算，不依赖累计位移，避免偏移。\n"
+    "                                        val coords = myCoords\n"
+    "                                        if (coords != null) {\n"
+    "                                            state.moveFinger(coords.localToRoot(change.position))\n"
+    "                                        }\n"
     "                                    }\n"
+    "                                    // 吞掉移动事件，避免主页纵向滚动把落点坐标带偏。\n"
+    "                                    change.consume()\n"
     "                                }\n"
     "                                if (started) onDragEnd()\n"
     "                            }\n"
