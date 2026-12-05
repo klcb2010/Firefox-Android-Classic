@@ -2440,6 +2440,10 @@ class ShortcutDragState {
     var offset by mutableStateOf(Offset.Zero)
         private set
 
+    /** 手指在根坐标里的位置；落点直接用“手指压在哪一格”判定。 */
+    var finger by mutableStateOf<Offset?>(null)
+        private set
+
     private val bounds = mutableMapOf<Int, Rect>()
 
     fun register(index: Int, rect: Rect) {
@@ -2449,19 +2453,34 @@ class ShortcutDragState {
     fun start(index: Int) {
         draggingIndex = index
         offset = Offset.Zero
+        finger = null
     }
 
     fun drag(delta: Offset) {
         offset += delta
     }
 
+    fun moveFinger(point: Offset) {
+        finger = point
+    }
+
     fun reset() {
         draggingIndex = null
         offset = Offset.Zero
+        finger = null
     }
 
     fun targetIndex(): Int? {
         val from = draggingIndex ?: return null
+        // 手指所在的格子优先；没有命中（例如拖到空隙）再退回最近格中心。
+        val point = finger
+        if (point != null) {
+            var inside: Int? = null
+            bounds.forEach { (index, rect) ->
+                if (inside == null && rect.contains(point)) inside = index
+            }
+            inside?.let { return it }
+        }
         val fromRect = bounds[from] ?: return null
         val center = fromRect.center + offset
         var best = from
@@ -2500,6 +2519,8 @@ new_imp = (
     "import androidx.compose.foundation.layout.Box\n"
     "import androidx.compose.ui.graphics.graphicsLayer\n"
     "import androidx.compose.ui.input.pointer.pointerInput\n"
+    "import androidx.compose.ui.geometry.Offset\n"
+    "import androidx.compose.ui.layout.LayoutCoordinates\n"
     "import androidx.compose.ui.layout.boundsInRoot\n"
     "import androidx.compose.ui.layout.onGloballyPositioned\n"
     "import androidx.compose.ui.platform.LocalContext\n"
@@ -2593,6 +2614,7 @@ t = t + (
     "    content: @Composable () -> Unit,\n"
     ") {\n"
     "    val isDragging = state.draggingIndex == index\n"
+    "    var myCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }\n"
     "    Box(\n"
     "        modifier =\n"
     "            Modifier.zIndex(if (isDragging) 1f else 0f)\n"
@@ -2605,6 +2627,7 @@ t = t + (
     "                    }\n"
     "                }\n"
     "                .onGloballyPositioned { coordinates ->\n"
+    "                    myCoords = coordinates\n"
     "                    state.register(index, coordinates.boundsInRoot())\n"
     "                }\n"
     "                .pointerInput(index) {\n"
@@ -2632,20 +2655,26 @@ t = t + (
     "                            }\n"
     "                            if (isLongPress) {\n"
     "                                var started = false\n"
-    "                                var travelled = 0f\n"
+    "                                var travelled = Offset.Zero\n"
+    "                                val startRoot = myCoords?.localToRoot(down.position)\n"
     "                                while (true) {\n"
     "                                    val event = awaitPointerEvent(PointerEventPass.Initial)\n"
     "                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break\n"
     "                                    if (!change.pressed) break\n"
     "                                    val delta = change.positionChange()\n"
-    "                                    travelled += delta.getDistance()\n"
-    "                                    if (!started && travelled > 24f) {\n"
+    "                                    travelled += delta\n"
+    "                                    if (!started && travelled.getDistance() > 24f) {\n"
     "                                        started = true\n"
     "                                        state.start(index)\n"
+    "                                        state.drag(travelled)\n"
+    "                                    } else if (started) {\n"
+    "                                        state.drag(delta)\n"
     "                                    }\n"
     "                                    if (started) {\n"
     "                                        change.consume()\n"
-    "                                        state.drag(delta)\n"
+    "                                        if (startRoot != null) {\n"
+    "                                            state.moveFinger(startRoot + state.offset)\n"
+    "                                        }\n"
     "                                    }\n"
     "                                }\n"
     "                                if (started) onDragEnd()\n"
