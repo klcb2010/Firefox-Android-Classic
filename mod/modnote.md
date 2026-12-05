@@ -77,6 +77,8 @@ expandedOffset = (when (args.accessPoint) { MenuAccessPoint.Home -> 56; else -> 
 - 网页右侧 28dp 内缩在同一处：`sheet.setPadding(left, top, paddingRight + 28dp, bottom)`
 - 实测：主页 265dp 时「管理备份和同步的内容」正好贴右边缘；网页 300dp 时行尾按钮需要 28dp 内缩才不被裁
 - 行尾背景：徽标走 `MenuItem.kt` 的 `Badge()`（`.clip(CircleShape)` + `.background(getBadgeColor(state))`），扩展下拉走 `ExtensionsMenuItem.kt` 的 `NumberedChevronBadge()`（`.background(surfaceContainerHigh, shapes.large)`），两处都删掉背景即可
+- 下拉箭头水平位置：`NumberedChevronBadge()` 的 `.padding(end = 16.dp)`（原 2dp）。实测 104 上箭头右缘 1139、「未启用」右缘 1101，差 38px≈14dp，2→16dp 后正好落在「用」字位置，视觉最舒服
+- 下载完成的蓝点：`AppStoreReducer.reduce()` 里 `DownloadCompleted` 分支原来会 `supportedMenuNotifications + SupportedMenuNotifications.Downloads`，工具栏菜单按钮的 `highlighted` 就是 `supportedMenuNotifications.isNotEmpty()`，所以下载完成立刻点亮、进下载列表/重启才熄灭。改成 `supportedMenuNotifications = state.supportedMenuNotifications`（不追加）即可，snackbar 不受影响；扩展更新的 `ExtensionUpdate` 通知是另一条链路，保留
 
 ### 4. 标签页管理顶栏
 
@@ -200,6 +202,8 @@ scripts/inspect-ui.sh         本地排查：列出相关 Fenix / Android Compon
 3. 坑：`run()` 是 `.registers 7`，**`p0` 落在 `v6`**；拿 `v6` 存临时值会覆盖 this，运行时报 `cannot access instance field f$0 from object of type Object`
 4. 坑：常量一律用 `const vX, 0xXXXXXXXX`；`const/high16` 只写高 16 位，265.0f（`0x43848000`）这类低 16 位非 0 会报 `Low 16 bits must be zeroed out`
 5. 常用 dp→float hex：28=`0x41E00000`、265=`0x43848000`、300=`0x43960000`、380=`0x43BE0000`
+6. 扩展行下拉箭头内缩：`MainMenuKt;->NumberedChevronBadge(ILandroidx/compose/runtime/GapComposer;Z)V`（R8 把 ExtensionsMenuItem.kt 的顶层函数并到了 MainMenuKt），里面只有一处 `padding-qDBjuR0`，参数顺序是 **start, top, end, bottom**，改 **第 3 个** float（`{v0, v3, v3, v10, v3}`）；查 `0x40000000 # 2.0f` 就能定位
+7. 下载蓝点：`AppStoreReducer;->reduce(AppState;AppAction;)AppState;` 里搜 `SupportedMenuNotifications$Downloads;->INSTANCE`，把 `SetsKt->plus` + `move-result-object v25` 换成构造 `LinkedHashSet` 副本（`new-instance` 后 `invoke-direct {lowReg, v4}, LinkedHashSet-><init>(Collection)` 再 `move-object/from16 v25, lowReg`）。**不能直接 `move-object/from16 v25, v4`**：`AppState.supportedMenuNotifications` 字段是 `LinkedHashSet`，塞 `Set` 会 VerifyError；`invoke-direct` 的参数必须是 v0–v15，所以要先落到低寄存器
 
 ---
 
