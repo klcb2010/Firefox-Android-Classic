@@ -2369,3 +2369,321 @@ if t.count(old) != 1:
 p.write_text(t.replace(old, new, 1), encoding="utf-8")
 print("经典 UI：下载完成不再点亮蓝点")
 PYDLDOT
+# ---
+# 经典 UI：主页快捷方式支持长按拖动排序（顺序表持久化，不改数据层/不介入 store）。
+# ---
+mkdir -p "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/topsites"
+cat > "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/topsites/ShortcutsOrderStorage.kt" <<'KOTLIN_SHORTCUT_ORDER'
+package org.mozilla.fenix.home.topsites
+
+import android.content.Context
+import mozilla.components.feature.top.sites.TopSite
+
+/**
+ * 经典 UI：快捷方式自定义顺序。
+ *
+ * 以 url 为键保存一份顺序表；渲染时已知项按表排，新增项（含算法推荐）追加到末尾；
+ * 表为空或读取失败时原样返回，行为与原生一致。
+ */
+object ShortcutsOrderStorage {
+    private const val PREFERENCES = "classic_shortcuts_order"
+    private const val KEY_ORDER = "order"
+
+    fun sorted(context: Context, sites: List<TopSite>): List<TopSite> {
+        val order = read(context)
+        if (order.isEmpty() || sites.isEmpty()) return sites
+        val byUrl = sites.associateBy { it.url }
+        val result = ArrayList<TopSite>(sites.size)
+        order.forEach { url ->
+            val site = byUrl[url]
+            if (site != null && !result.contains(site)) result.add(site)
+        }
+        sites.forEach { site -> if (!result.contains(site)) result.add(site) }
+        return result
+    }
+
+    fun save(context: Context, sites: List<TopSite>) {
+        runCatching {
+            context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_ORDER, sites.joinToString("\n") { it.url })
+                .apply()
+        }
+    }
+
+    private fun read(context: Context): List<String> =
+        runCatching {
+            context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+                .getString(KEY_ORDER, null)
+                ?.split("\n")
+                ?.filter { it.isNotBlank() }
+        }.getOrNull() ?: emptyList()
+}
+KOTLIN_SHORTCUT_ORDER
+
+cat > "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/topsites/ui/ShortcutDragState.kt" <<'KOTLIN_DRAG_STATE'
+package org.mozilla.fenix.home.topsites.ui
+
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+
+/** 经典 UI：快捷方式拖动排序状态（被拖项、累计位移、各格在根坐标里的位置）。 */
+@Stable
+class ShortcutDragState {
+    var draggingIndex by mutableStateOf<Int?>(null)
+        private set
+
+    var offset by mutableStateOf(Offset.Zero)
+        private set
+
+    private val bounds = mutableMapOf<Int, Rect>()
+
+    fun register(index: Int, rect: Rect) {
+        bounds[index] = rect
+    }
+
+    fun start(index: Int) {
+        draggingIndex = index
+        offset = Offset.Zero
+    }
+
+    fun drag(delta: Offset) {
+        offset += delta
+    }
+
+    fun reset() {
+        draggingIndex = null
+        offset = Offset.Zero
+    }
+
+    fun targetIndex(): Int? {
+        val from = draggingIndex ?: return null
+        val fromRect = bounds[from] ?: return null
+        val center = fromRect.center + offset
+        var best = from
+        var bestDistance = Float.MAX_VALUE
+        bounds.forEach { (index, rect) ->
+            val distance = (rect.center - center).getDistanceSquared()
+            if (distance < bestDistance) {
+                bestDistance = distance
+                best = index
+            }
+        }
+        return best
+    }
+}
+KOTLIN_DRAG_STATE
+
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/topsites/ui/Shortcuts.kt" <<'PYSHORTCUTDRAG'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+if "经典 UI：快捷方式拖动排序" in t:
+    print("经典 UI：快捷方式拖动排序已存在，跳过")
+    raise SystemExit(0)
+
+old_imp = "import androidx.compose.runtime.Composable\n"
+new_imp = (
+    "import androidx.compose.runtime.Composable\n"
+    "import androidx.compose.runtime.getValue\n"
+    "import androidx.compose.runtime.mutableStateOf\n"
+    "import androidx.compose.runtime.setValue\n"
+    "import androidx.compose.foundation.gestures.awaitFirstDown\n"
+    "import kotlinx.coroutines.withTimeout\n"
+    "import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException\n"
+    "import androidx.compose.ui.input.pointer.PointerEventPass\n"
+    "import androidx.compose.ui.input.pointer.positionChange\n"
+    "import androidx.compose.foundation.layout.Box\n"
+    "import androidx.compose.ui.graphics.graphicsLayer\n"
+    "import androidx.compose.ui.input.pointer.pointerInput\n"
+    "import androidx.compose.ui.layout.boundsInRoot\n"
+    "import androidx.compose.ui.layout.onGloballyPositioned\n"
+    "import androidx.compose.ui.platform.LocalContext\n"
+    "import androidx.compose.ui.zIndex\n"
+    "import org.mozilla.fenix.home.topsites.ShortcutsOrderStorage\n"
+)
+if t.count(old_imp) != 1:
+    print("::warning::" + "拖动排序：Composable import 锚点异常；跳过补丁"); raise SystemExit(0)
+t = t.replace(old_imp, new_imp, 1)
+
+old_grid = ") {\n    LazyVerticalGrid(\n        columns = GridCells.Fixed(layout.columns),"
+new_grid = (
+    ") {\n"
+    "    // 经典 UI：快捷方式拖动排序。\n"
+    "    val context = LocalContext.current\n"
+    "    var orderedSites by remember(topSites) {\n"
+    "        mutableStateOf(ShortcutsOrderStorage.sorted(context, topSites))\n"
+    "    }\n"
+    "    val dragState = remember { ShortcutDragState() }\n"
+    "    val finishReorder = {\n"
+    "        val from = dragState.draggingIndex\n"
+    "        val to = dragState.targetIndex()\n"
+    "        if (from != null && to != null && from != to) {\n"
+    "            val updated = orderedSites.toMutableList()\n"
+    "            updated.add(to, updated.removeAt(from))\n"
+    "            orderedSites = updated\n"
+    "            ShortcutsOrderStorage.save(context, updated)\n"
+    "        }\n"
+    "        dragState.reset()\n"
+    "    }\n"
+    "\n"
+    "    LazyVerticalGrid(\n"
+    "        columns = GridCells.Fixed(layout.columns),"
+)
+if t.count(old_grid) != 1:
+    print("::warning::" + "拖动排序：网格入口锚点异常；跳过补丁"); raise SystemExit(0)
+t = t.replace(old_grid, new_grid, 1)
+
+old_items = (
+    "        itemsIndexed(topSites) { index, topSite ->\n"
+    "            TopSiteItem(\n"
+    "                topSite = topSite,\n"
+    "                menuItems = menuItems(topSite),\n"
+    "                position = index,\n"
+    "                topSiteColors = topSiteColors,\n"
+    "                onTopSiteClick = onTopSiteClick,\n"
+    "                onTopSiteLongClick = onTopSiteLongClick,\n"
+    "                onTopSiteImpression = onTopSiteImpression,\n"
+    "                onTopSitesItemBound = onTopSitesItemBound,\n"
+    "                itemLayout = layout.itemLayout,\n"
+    "            )\n"
+    "        }"
+)
+new_items = (
+    "        itemsIndexed(orderedSites) { index, topSite ->\n"
+    "            ReorderableShortcutCell(\n"
+    "                index = index,\n"
+    "                state = dragState,\n"
+    "                onDragEnd = finishReorder,\n"
+    "            ) {\n"
+    "                TopSiteItem(\n"
+    "                    topSite = topSite,\n"
+    "                    menuItems = menuItems(topSite),\n"
+    "                    position = index,\n"
+    "                    topSiteColors = topSiteColors,\n"
+    "                    onTopSiteClick = onTopSiteClick,\n"
+    "                    onTopSiteLongClick = onTopSiteLongClick,\n"
+    "                    onTopSiteImpression = onTopSiteImpression,\n"
+    "                    onTopSitesItemBound = onTopSitesItemBound,\n"
+    "                    itemLayout = layout.itemLayout,\n"
+    "                    dismissMenu = dragState.draggingIndex == index,\n"
+    "                )\n"
+    "            }\n"
+    "        }"
+)
+if t.count(old_items) != 1:
+    print("::warning::" + ("拖动排序：itemsIndexed 锚点匹配 %d 次；跳过补丁" % t.count(old_items))); raise SystemExit(0)
+t = t.replace(old_items, new_items, 1)
+
+t = t + (
+    "\n\n"
+    "/** 经典 UI：把快捷方式格子包成「长按可拖动排序」的单元。 */\n"
+    "@Composable\n"
+    "private fun ReorderableShortcutCell(\n"
+    "    index: Int,\n"
+    "    state: ShortcutDragState,\n"
+    "    onDragEnd: () -> Unit,\n"
+    "    content: @Composable () -> Unit,\n"
+    ") {\n"
+    "    val isDragging = state.draggingIndex == index\n"
+    "    Box(\n"
+    "        modifier =\n"
+    "            Modifier.zIndex(if (isDragging) 1f else 0f)\n"
+    "                .graphicsLayer {\n"
+    "                    if (isDragging) {\n"
+    "                        translationX = state.offset.x\n"
+    "                        translationY = state.offset.y\n"
+    "                        scaleX = 1.04f\n"
+    "                        scaleY = 1.04f\n"
+    "                    }\n"
+    "                }\n"
+    "                .onGloballyPositioned { coordinates ->\n"
+    "                    state.register(index, coordinates.boundsInRoot())\n"
+    "                }\n"
+    "                .pointerInput(index) {\n"
+    "                    // 经典 UI：长按后若开始移动就转入拖动。\n"
+    "                    // 用 Initial pass 抢事件，避免被页面纵向滚动或点击手势吃掉。\n"
+    "                    while (true) {\n"
+    "                        awaitPointerEventScope {\n"
+    "                            val down = awaitFirstDown(requireUnconsumed = false)\n"
+    "                            var isLongPress = false\n"
+    "                            try {\n"
+    "                                withTimeout(viewConfiguration.longPressTimeoutMillis) {\n"
+    "                                    while (true) {\n"
+    "                                        val event = awaitPointerEvent(PointerEventPass.Initial)\n"
+    "                                        val change = event.changes.firstOrNull { it.id == down.id }\n"
+    "                                        if (change == null || !change.pressed) break\n"
+    "                                        if (change.positionChange().getDistance() >\n"
+    "                                            viewConfiguration.touchSlop\n"
+    "                                        ) {\n"
+    "                                            break\n"
+    "                                        }\n"
+    "                                    }\n"
+    "                                }\n"
+    "                            } catch (_: PointerEventTimeoutCancellationException) {\n"
+    "                                isLongPress = true\n"
+    "                            }\n"
+    "                            if (isLongPress) {\n"
+    "                                var started = false\n"
+    "                                var travelled = 0f\n"
+    "                                while (true) {\n"
+    "                                    val event = awaitPointerEvent(PointerEventPass.Initial)\n"
+    "                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break\n"
+    "                                    if (!change.pressed) break\n"
+    "                                    val delta = change.positionChange()\n"
+    "                                    travelled += delta.getDistance()\n"
+    "                                    if (!started && travelled > 24f) {\n"
+    "                                        started = true\n"
+    "                                        state.start(index)\n"
+    "                                    }\n"
+    "                                    if (started) {\n"
+    "                                        change.consume()\n"
+    "                                        state.drag(delta)\n"
+    "                                    }\n"
+    "                                }\n"
+    "                                if (started) onDragEnd()\n"
+    "                            }\n"
+    "                        }\n"
+    "                    }\n"
+    "                },\n"
+    "    ) {\n"
+    "        content()\n"
+    "    }\n"
+    "}\n"
+)
+
+p.write_text(t, encoding="utf-8")
+print("经典 UI：快捷方式拖动排序已加入")
+PYSHORTCUTDRAG
+
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/topsites/TopSites.kt" <<'PYDISMISSMENU'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+if "dismissMenu" in t:
+    print("经典 UI：拖动时收起菜单已存在，跳过")
+    raise SystemExit(0)
+old = (
+    "    itemLayout: TopSiteItemLayout = TopSiteItemLayout.sizes(),\n"
+    ") {\n"
+    "    var menuExpanded by remember { mutableStateOf(false) }\n"
+)
+new = (
+    "    itemLayout: TopSiteItemLayout = TopSiteItemLayout.sizes(),\n"
+    "    dismissMenu: Boolean = false,\n"
+    ") {\n"
+    "    var menuExpanded by remember { mutableStateOf(false) }\n"
+    "    // 经典 UI：开始拖动时收起长按菜单。\n"
+    "    LaunchedEffect(dismissMenu) {\n"
+    "        if (dismissMenu) menuExpanded = false\n"
+    "    }\n"
+)
+if t.count(old) != 1:
+    print("::warning::" + ("拖动收起菜单：锚点匹配 %d 次；跳过补丁" % t.count(old))); raise SystemExit(0)
+p.write_text(t.replace(old, new, 1), encoding="utf-8")
+print("经典 UI：拖动时收起菜单已加入")
+PYDISMISSMENU
