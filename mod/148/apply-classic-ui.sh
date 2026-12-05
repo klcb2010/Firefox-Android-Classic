@@ -2496,6 +2496,7 @@ new_imp = (
     "import androidx.compose.foundation.layout.Box\n"
     "import androidx.compose.ui.graphics.graphicsLayer\n"
     "import androidx.compose.ui.input.pointer.pointerInput\n"
+    "import androidx.compose.ui.layout.boundsInRoot\n"
     "import androidx.compose.ui.layout.onGloballyPositioned\n"
     "import androidx.compose.ui.platform.LocalContext\n"
     "import androidx.compose.ui.zIndex\n"
