@@ -94,6 +94,16 @@ expandedOffset = (when (args.accessPoint) { MenuAccessPoint.Home -> 56; else -> 
 - 快捷方式：「快捷方式 / 显示全部」标题行去掉、钉子图标去掉、上限 12 个、默认展开、不显示添加占位、整体下移 16dp 避开壁纸顶部亮区
 - 壁纸源硬编码：官方由 Taskcluster 注入 `.wallpaper_url`，开源构建缺该文件，直接改写 `app/build.gradle` 的 `WALLPAPER_URL` 为 `https://assets.mozilla.net/mobile-wallpapers/android`
 
+**快捷方式长按拖动排序**
+
+- 数据层完全不动（不改 `ShortcutsStore` / middleware / provider）：新增 `ShortcutsOrderStorage`，SharedPreferences `classic_shortcuts_order` 里存 `url\nurl\n...`，渲染时已知项按表排、新项追加末尾，表为空等同于原生
+- 拖动状态在 `ShortcutDragState`（`home/topsites/ui/`）：记录被拖项、累计位移、每格 `boundsInRoot()`，松手用「被拖项原中心 + 位移」找最近格子中心作为落点
+- `Shortcuts.kt` 的 `itemsIndexed` 外面包一层 `ReorderableShortcutCell`（`zIndex` + `graphicsLayer` 位移/1.04 缩放 + `onGloballyPositioned` 登记位置）
+- `TopSites.kt` 的 `TopSiteItem` 只加一个默认参数 `dismissMenu: Boolean = false` + `LaunchedEffect(dismissMenu)`，拖动开始时收起长按菜单
+- 手势不能用 `detectDragGesturesAfterLongPress`：它和 `combinedClickable`、主页纵向滚动抢事件，长按后收不到 move（表现为「菜单闪一下、拖不动」）。改成自己接管：`while(true){ awaitPointerEventScope { ... } }` + `awaitFirstDown` + `withTimeout(longPressTimeoutMillis)` 捕 `PointerEventTimeoutCancellationException` 判长按，全程用 `PointerEventPass.Initial`，位移累计超过 24px 才真正 `start()` 并 `consume()`
+- 需要的 import：`boundsInRoot`（Androidx Compose 1.x 里是扩展函数，漏 import 会 `Unresolved reference`）、`PointerEventPass`、`positionChange`、`awaitFirstDown`（在 `androidx.compose.foundation.gestures`）
+
+
 ### 6. 工具栏
 
 - 地址栏左侧「搜索或输入网址」占位文字去掉
@@ -152,6 +162,18 @@ GitHub runner 访问 Maven Central 常被 **429 限流**，表现为依赖解析
 ### 性能坑
 
 标准 16 GB runner 上 Gradle 用默认堆即可。把 `org.gradle.jvmargs` 调到 `-Xmx10g` 会触发 swap，R8 从约 7.5 分钟恶化到 16~27 分钟，甚至 runner 被回收。
+
+### 僵尸 run（cancel 无效）
+
+runner 被回收后，run 会一直显示 `in_progress` 且 `updated_at` 长时间不动；`POST /runs/{id}/cancel` 返回 202 但状态不变，此时同一 `concurrency.group` 的新 run 会一直 `pending`。
+
+处理顺序：
+
+1. 先 `cancel`，等 1 分钟看是否变 `cancelled`
+2. 不变就派发新 run（`cancel-in-progress: true` 有时能顶掉，但经常顶不掉）
+3. 仍 `pending` 就改 workflow 的 `concurrency.group` 名字绕过（历史上 v2→v3→v4 都是这么过来的），分支上临时改、合并前改回
+
+另外 `workflow_dispatch` 的 `version_name` 只能是数字和点，传 `drag` 之类会让 `Collect APKs` 直接报错退出。
 
 ---
 
