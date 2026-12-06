@@ -116,6 +116,21 @@ expandedOffset = (when (args.accessPoint) { MenuAccessPoint.Home -> 56; else -> 
 - ETP 面板未拦截跟踪器时，整个状态胶囊不渲染
 - 标签页概览底部「您已受保护」卡片去掉（不挂载 `TrackersBlockedFeature`）
 
+### 6.1 文案省略号全部去掉
+
+「正在下载…」「正在准备下载…」这类结尾省略号一并清掉，做法是构建时扫全树改文本，不逐个点名：
+
+- 扫 `mobile/android/**/src/main/res/values*/strings.xml`（含 fenix 与 android-components 的全部语言），把 `<string>` / `<plurals><item>` 正文**末尾**的 `…`、`...`、`&#8230;`、`&#x2026;`（允许尾随空白）删掉；句中省略号不动
+- 再扫 `fenix/app/src/main/java/**/*.kt`，把单行字符串字面量末尾的 `…` 删掉（跳过 `"""` 多行块）。实测命中 4 个文件 4 处
+- 首次运行时实测清理 **739 个文件 / 2052 条**文案，日志会打印计数，可据此判断是否生效
+
+两个坑：
+
+1. **`mod/148/apply.sh` 有 AC 白名单**：注入后它会 `git diff` 检查 `mobile/android/android-components` 下改动的文件，不在 `case` 白名单里的直接 `::error::` 退出。清理 strings 会命中几百个 AC 文件，必须先在白名单加模式 `mobile/android/android-components/*src/main/res/values*/strings.xml`（`case` 里 `*` 可跨 `/`）
+2. 只在**末尾**删，别用全局替换：像「正在处理…请稍候」这类句中省略号删了会连成一句
+
+不涉及 `TextOverflow.Ellipsis`（那是 Compose 的截断枚举，不是文案）。
+
 ### 7. 启动图标
 
 - 前景图标 12 个变体 + 默认图标统一改紫色渐变（`#FF3FE1B0 → #FF00B3F4 → #FF5561E9 → #FF7542E5`），渐变坐标取自 `mod/icon/`
