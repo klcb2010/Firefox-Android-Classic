@@ -1856,6 +1856,60 @@ for path in sys.argv[1:]:
 PYHINT
 
 # ---
+# 经典 UI：去掉所有文案末尾的省略号（… / ... / XML 实体），强迫症友好。
+# 覆盖 fenix 与 android-components 的全部语言 resources。
+# ---
+python3 - "$ROOT/mobile/android" <<'PYNOELLIPSIS'
+import pathlib, re, sys
+root = pathlib.Path(sys.argv[1])
+TAIL = re.compile(r'(?:\s*(?:…|\.\.\.|&#8230;|&#x2026;))+\s*$')
+NODE = re.compile(r'(<(?:string|item)\b[^>]*>)([^<]*)(</(?:string|item)>)')
+files = 0
+nodes = 0
+for p in sorted(root.rglob("src/main/res/values*/strings.xml")):
+    t = p.read_text(encoding="utf-8")
+    if "…" not in t and "&#8230;" not in t and "&#x2026;" not in t and "..." not in t:
+        continue
+    hits = [0]
+    def fix(m):
+        body = m.group(2)
+        nb = TAIL.sub("", body)
+        if nb != body:
+            hits[0] += 1
+        return m.group(1) + nb + m.group(3)
+    t2 = NODE.sub(fix, t)
+    if t2 != t:
+        p.write_text(t2, encoding="utf-8")
+        files += 1
+        nodes += hits[0]
+print("经典 UI：文案省略号清理 %d 个文件 / %d 条" % (files, nodes))
+
+# Kotlin 里硬编码的字符串字面量，只删以 … 结尾的，跳过三引号块
+LIT = re.compile(r'"((?:[^"\\]|\\.)*)"')
+kfiles = 0
+knodes = 0
+for p in sorted((root / "fenix/app/src/main/java").rglob("*.kt")):
+    t = p.read_text(encoding="utf-8")
+    if "…" not in t:
+        continue
+    n = [0]
+    def rep(m):
+        s = m.group(1)
+        ns = re.sub(r"…+$", "", s)
+        if ns != s:
+            n[0] += 1
+        return '"' + ns + '"'
+    lines = t.split("\n")
+    out = [(LIT.sub(rep, ln) if ("…" in ln and '"""' not in ln) else ln) for ln in lines]
+    t2 = "\n".join(out)
+    if t2 != t:
+        p.write_text(t2, encoding="utf-8")
+        kfiles += 1
+        knodes += n[0]
+print("经典 UI：Kotlin 硬编码省略号清理 %d 个文件 / %d 处" % (kfiles, knodes))
+PYNOELLIPSIS
+
+# ---
 # 经典 UI：快捷方式去掉钉子图标。
 # ---
 python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/topsites/TopSites.kt" <<'PYNOPIN'
