@@ -171,6 +171,8 @@ expandedOffset = (when (args.accessPoint) { MenuAccessPoint.Home -> 56; else -> 
 
 改动集中在 `components/menu/compose/MenuItem.kt` 的 `WebExtensionMenuItem`：加一个私有扩展函数 `fitClassicMenuLabel()`、`label` 走它、`maxLabelLines = 2`、删掉 `Badge` 那段调用。
 
+末尾 `(数字)` 用的是 `replace(Regex("""\s*\(\d+\)\s*$"""), "")`，只吃「空格 + 纯数字括号 + 结尾」，扩展名里正常的括号标注不会被误伤。实测 161.0.1.115 生效（uBlock 的 `(0)` 消失）。
+
 ### 7. 启动图标
 
 - 前景图标 12 个变体 + 默认图标统一改紫色渐变（`#FF3FE1B0 → #FF00B3F4 → #FF5561E9 → #FF7542E5`），渐变坐标取自 `mod/icon/`
@@ -229,7 +231,9 @@ runner 被回收后，run 会一直显示 `in_progress` 且 `updated_at` 长时�
 
 1. 先 `cancel`，等 1 分钟看是否变 `cancelled`
 2. 不变就派发新 run（`cancel-in-progress: true` 有时能顶掉，但经常顶不掉）
-3. 仍 `pending` 就改 workflow 的 `concurrency.group` 名字绕过（历史上 v2→v3→v4 都是这么过来的），分支上临时改、合并前改回
+3. 仍 `pending` 就改 workflow 的 `concurrency.group` 名字绕过（历史上 v2→v3→v4→…→v7 都是这么过来的），分支上临时改、合并前改回
+
+2026-12-08 复现一次：runner 被系统取消后 run 卡在 `in_progress`、`updated_at` 停住 25 分钟，`cancel` 返回 202 仍不变；把 group 从 `v6` 改成 `v7` 后新 run 立刻开始跑，全程没有再被阻塞。
 
 另外 `workflow_dispatch` 的 `version_name` 只能是数字和点，传 `drag` 之类会让 `Collect APKs` 直接报错退出。
 
