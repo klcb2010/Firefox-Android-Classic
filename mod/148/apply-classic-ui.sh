@@ -2824,7 +2824,7 @@ object DownloadBlankTabGuard {
                 state.tabs.firstOrNull { tab ->
                     tab.id in blankIdsAtDownloadStart &&
                         isBlank(tab.content.url, tab.content.history) &&
-                        (tab.id == selectedIdAtDownloadStart || isRecent(tab, now))
+                        (tab.parentId != null || tab.id == selectedIdAtDownloadStart || isRecent(tab, now))
                 }
             target?.let { components.useCases.tabsUseCases.removeTab(it.id) }
         }
@@ -2884,16 +2884,18 @@ head_new = '''// 经典 UI：扩展名过长时按显示宽度截断（中文算
 private const val CLASSIC_MENU_LABEL_WIDTH = 24
 
 private fun String.fitClassicMenuLabel(): String {
+    // 经典 UI：部分扩展把状态拼在名字后面（"Global Speed: "、"uBlock Origin: 12"），只保留名字。
+    val name = substringBefore(':').substringBefore('：').trimEnd().ifEmpty { this }
     var width = 0
     val out = StringBuilder()
-    for (ch in this) {
+    for (ch in name) {
         val w = if (ch.code > 0x7F) 2 else 1
         if (width + w > CLASSIC_MENU_LABEL_WIDTH) break
         width += w
         out.append(ch)
     }
     val cut = out.toString().trimEnd()
-    if (cut.length == length) return cut
+    if (cut.length == name.length) return cut
     val space = cut.lastIndexOf(' ')
     return if (space > 0) cut.substring(0, space).trimEnd() else cut
 }
