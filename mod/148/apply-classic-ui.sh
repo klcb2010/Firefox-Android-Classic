@@ -3169,7 +3169,7 @@ if "fitGridTabTitle" in t:
     raise SystemExit(0)
 head_old = "@Composable\nprivate fun Header("
 head_new = '''// 经典 UI：标题按显示宽度截断（中文算 2、英文算 1），不做像素裁切，避免切掉半个字或半个书名号。
-private const val MAX_TITLE_WIDTH_UNITS = 20
+private const val MAX_TITLE_WIDTH_UNITS = 16
 
 private fun String.fitGridTabTitle(): String {
     var width = 0
