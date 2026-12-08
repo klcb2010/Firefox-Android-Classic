@@ -3155,3 +3155,46 @@ patch(
     "列表标题与地址改为不显示省略号",
 )
 PYTABELLIPSIS
+
+# ---
+# 经典 UI：网格标签卡片的标题按显示宽度截断（中文算 2、英文算 1），
+# 不用像素级裁切，避免把书名号之类成对符号切一半、末尾留半截字符。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/ui/tabitems/TabGridTabItem.kt" <<'PYTABTITLE'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+if "fitGridTabTitle" in t:
+    print("经典 UI：标签标题字数截断已存在，跳过")
+    raise SystemExit(0)
+head_old = "@Composable\nprivate fun Header("
+head_new = '''// 经典 UI：标题按显示宽度截断（中文算 2、英文算 1），不做像素裁切，避免切掉半个字或半个书名号。
+private const val MAX_TITLE_WIDTH_UNITS = 20
+
+private fun String.fitGridTabTitle(): String {
+    var width = 0
+    val out = StringBuilder()
+    for (ch in this) {
+        val w = if (ch.code > 0x7F) 2 else 1
+        if (width + w > MAX_TITLE_WIDTH_UNITS) break
+        width += w
+        out.append(ch)
+    }
+    return out.toString()
+        .trimEnd()
+        .trimEnd('-', '|', '·', '•', '—', '–', '_', ':', '：', ',', '，')
+        .trimEnd()
+}
+
+@Composable
+private fun Header('''
+text_old = "            text = tab.title.take(MAX_URI_LENGTH),\n"
+text_new = "            text = tab.title.take(MAX_URI_LENGTH).fitGridTabTitle(),\n"
+counts = (t.count(head_old), t.count(text_old))
+if counts != (1, 1):
+    print("::warning::" + ("标签标题截断：锚点匹配 head=%d text=%d；跳过补丁" % counts))
+    raise SystemExit(0)
+t = t.replace(head_old, head_new, 1).replace(text_old, text_new, 1)
+p.write_text(t, encoding="utf-8")
+print("经典 UI：标签标题按字数截断已加入")
+PYTABTITLE
