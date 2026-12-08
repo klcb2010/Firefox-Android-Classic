@@ -183,6 +183,8 @@ expandedOffset = (when (args.accessPoint) { MenuAccessPoint.Home -> 56; else -> 
 
 `TabListTabItem.kt` 的两处（标题 `maxLines = 2`、地址 `maxLines = 1`）只把 `Ellipsis` 改成 `Clip`，列表模式宽度足够，只是不再画省略号。
 
+实测 161.0.1.118 生效：`『编程语言区』 -` 变成 `『编程语言区』`（书名号完整），标题中间本来就有的 `-`（如 `逆向交流 - MT论`）不受影响。
+
 ### 7. 启动图标
 
 - 前景图标 12 个变体 + 默认图标统一改紫色渐变（`#FF3FE1B0 → #FF00B3F4 → #FF5561E9 → #FF7542E5`），渐变坐标取自 `mod/icon/`
@@ -243,7 +245,8 @@ runner 被回收后，run 会一直显示 `in_progress` 且 `updated_at` 长时�
 2. 不变就派发新 run（`cancel-in-progress: true` 有时能顶掉，但经常顶不掉）
 3. 仍 `pending` 就改 workflow 的 `concurrency.group` 名字绕过（历史上 v2→v3→v4→…→v7 都是这么过来的），分支上临时改、合并前改回
 
-2026-12-08 复现一次：runner 被系统取消后 run 卡在 `in_progress`、`updated_at` 停住 25 分钟，`cancel` 返回 202 仍不变；把 group 从 `v6` 改成 `v7` 后新 run 立刻开始跑，全程没有再被阻塞。
+2026-12-08 连续复现两次：runner 被系统取消后 run 卡在 `in_progress`、`updated_at` 停住 25 分钟以上，`cancel` 返回 202 仍不变；把 group 从 `v6` 改成 `v7` 跑通一版，之后 `v7` 又僵了一次，再改成 `v8` 才出包。
+规律：**同一组一出现僵尸，后面提交的 run 会不断卡同一个位置**，直接升级 group 最快，不用反复 cancel。
 
 另外 `workflow_dispatch` 的 `version_name` 只能是数字和点，传 `drag` 之类会让 `Collect APKs` 直接报错退出。
 
