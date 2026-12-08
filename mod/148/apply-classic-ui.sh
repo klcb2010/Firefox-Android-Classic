@@ -2783,7 +2783,9 @@ import org.mozilla.fenix.ext.components
 /**
  * 点击下载链接时 Gecko 会为窗口式下载开一个占位标签，下载开始后它停在 about:blank 且没人关。
  * 官方的 onDownloadStartedListener 只记录下载状态，这里补一次延时清扫。
- * 只处理「地址为空或 about:blank、历史里没有真实页面、且 10 秒内刚创建/活动过」的标签，最多关一个。
+ *
+ * 只处理「下载开始那一刻就已经存在」的空白标签：用户在这之后新建的标签一律放过，
+ * 不会把刚点出来还没输入地址的新标签误关掉。
  */
 object DownloadBlankTabGuard {
     private const val DELAY_MS = 900L
@@ -2791,28 +2793,40 @@ object DownloadBlankTabGuard {
 
     fun sweep(context: Context) {
         val appContext = context.applicationContext
-        Handler(Looper.getMainLooper()).postDelayed({ closeBlankTab(appContext) }, DELAY_MS)
+        // 下载开始瞬间的名单：此刻已存在的空白标签才可能是下载自己的占位标签。
+        val snapshot =
+            runCatching {
+                val state = appContext.components.core.store.state
+                val blankIds =
+                    state.tabs
+                        .filter { isBlank(it.content.url, it.content.history) }
+                        .map { it.id }
+                        .toSet()
+                Pair(blankIds, state.selectedTab?.id)
+            }.getOrNull() ?: return
+
+        Handler(Looper.getMainLooper()).postDelayed(
+            { closeBlankTab(appContext, snapshot.first, snapshot.second) },
+            DELAY_MS,
+        )
     }
 
-    private fun closeBlankTab(context: Context) {
+    private fun closeBlankTab(
+        context: Context,
+        blankIdsAtDownloadStart: Set<String>,
+        selectedIdAtDownloadStart: String?,
+    ) {
         runCatching {
             val components = context.components
             val state = components.core.store.state
             val now = System.currentTimeMillis()
-            val selected = state.selectedTab
-
-            // 当前选中的就是空白页：只有「唯一标签」或「刚创建」时才关，避免动到用户的老空白页。
-            if (selected != null && isBlank(selected.content.url, selected.content.history)) {
-                if (state.tabs.size <= 1 || isRecent(selected, now)) {
-                    components.useCases.tabsUseCases.removeTab(selected.id)
+            val target =
+                state.tabs.firstOrNull { tab ->
+                    tab.id in blankIdsAtDownloadStart &&
+                        isBlank(tab.content.url, tab.content.history) &&
+                        (tab.id == selectedIdAtDownloadStart || isRecent(tab, now))
                 }
-                return@runCatching
-            }
-
-            // 否则找最近刚出现的空白标签（窗口式下载的占位标签）。
-            state.tabs.firstOrNull {
-                isBlank(it.content.url, it.content.history) && isRecent(it, now)
-            }?.let { components.useCases.tabsUseCases.removeTab(it.id) }
+            target?.let { components.useCases.tabsUseCases.removeTab(it.id) }
         }
     }
 
@@ -2825,7 +2839,6 @@ object DownloadBlankTabGuard {
         return history?.items.orEmpty().all { it.uri.isEmpty() || it.uri == "about:blank" }
     }
 }
-
 KOTLIN_BLANKTAB
 
 python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/browser/BaseBrowserFragment.kt" <<'PYBLANKTAB'
@@ -2855,3 +2868,58 @@ t = t.replace(imp_old, imp_new, 1).replace(old, new, 1)
 p.write_text(t, encoding="utf-8")
 print("经典 UI：下载后清理空白标签页已加入")
 PYBLANKTAB
+
+# ---
+# 经典 UI：三点菜单里的扩展项——名字过长时换行并按显示宽度截断（不出省略号），且不显示角标数字。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MenuItem.kt" <<'PYMENUEXT'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+if "fitClassicMenuLabel" in t:
+    print("经典 UI：扩展名截断已存在，跳过")
+    raise SystemExit(0)
+head_old = "@Suppress(\"LongParameterList\")\n@Composable\ninternal fun WebExtensionMenuItem("
+head_new = '''// 经典 UI：扩展名过长时按显示宽度截断（中文算 2、英文算 1），配合两行显示，避免出现省略号。
+private const val CLASSIC_MENU_LABEL_WIDTH = 24
+
+private fun String.fitClassicMenuLabel(): String {
+    var width = 0
+    val out = StringBuilder()
+    for (ch in this) {
+        val w = if (ch.code > 0x7F) 2 else 1
+        if (width + w > CLASSIC_MENU_LABEL_WIDTH) break
+        width += w
+        out.append(ch)
+    }
+    val cut = out.toString().trimEnd()
+    if (cut.length == length) return cut
+    val space = cut.lastIndexOf(' ')
+    return if (space > 0) cut.substring(0, space).trimEnd() else cut
+}
+
+@Composable
+internal fun WebExtensionMenuItem('''
+label_old = '''    IconListItem(
+        label = label,
+        colors = ListItemDefaults.colors(supportingColor = MaterialTheme.colorScheme.error),
+'''
+label_new = '''    IconListItem(
+        label = label.fitClassicMenuLabel(),
+        colors = ListItemDefaults.colors(supportingColor = MaterialTheme.colorScheme.error),
+        maxLabelLines = 2,
+'''
+badge_old = '''                if (!badgeText.isNullOrEmpty()) {
+                    Badge(badgeText = badgeText)
+                }
+'''
+badge_new = '''                // 经典 UI：不显示扩展角标数字（uBlock / 暴力猴的命中计数等）。
+'''
+counts = (t.count(head_old), t.count(label_old), t.count(badge_old))
+if counts != (1, 1, 1):
+    print("::warning::" + ("扩展菜单补丁：锚点匹配 head=%d label=%d badge=%d；跳过补丁" % counts))
+    raise SystemExit(0)
+t = t.replace(head_old, head_new, 1).replace(label_old, label_new, 1).replace(badge_old, badge_new, 1)
+p.write_text(t, encoding="utf-8")
+print("经典 UI：扩展菜单名截断 + 隐藏角标已加入")
+PYMENUEXT
