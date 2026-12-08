@@ -2885,7 +2885,12 @@ private const val CLASSIC_MENU_LABEL_WIDTH = 24
 
 private fun String.fitClassicMenuLabel(): String {
     // 经典 UI：部分扩展把状态拼在名字后面（"Global Speed: "、"uBlock Origin: 12"），只保留名字。
-    val name = substringBefore(':').substringBefore('：').trimEnd().ifEmpty { this }
+    val name =
+        substringBefore(':')
+            .substringBefore('：')
+            .replace(Regex("""\s*\(\d+\)\s*$"""), "")
+            .trimEnd()
+            .ifEmpty { this }
     var width = 0
     val out = StringBuilder()
     for (ch in name) {
