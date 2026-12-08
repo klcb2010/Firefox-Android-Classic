@@ -2925,3 +2925,164 @@ t = t.replace(head_old, head_new, 1).replace(label_old, label_new, 1).replace(ba
 p.write_text(t, encoding="utf-8")
 print("经典 UI：扩展菜单名截断 + 隐藏角标已加入")
 PYMENUEXT
+
+# ---
+# 经典 UI：进行中的下载通知点击后直接打开下载列表。
+# 上游的通知（148/161 都一样）根本没给「进行中」这条通知设 contentIntent，点它没反应；
+# 这里加一条：AC 侧开放 openDownloadsPageIntent，fenix 侧指向 HomeActivity + extra，
+# HomeActivity 收到 extra 直接导航到 downloadsFragment。
+# ---
+python3 - "$ROOT" <<'PYDLNOTIFY'
+import pathlib, sys
+root = pathlib.Path(sys.argv[1])
+ac = root / "mobile/android/android-components/components/feature/downloads/src/main/java/mozilla/components/feature/downloads"
+fenix = root / "mobile/android/fenix/app/src/main/java/org/mozilla/fenix"
+
+
+def patch(path, pairs, marker):
+    p = pathlib.Path(path)
+    t = p.read_text(encoding="utf-8")
+    if marker in t:
+        print("经典 UI：%s 已含下载通知点击，跳过" % p.name)
+        return
+    for old, new in pairs:
+        if t.count(old) != 1:
+            print("::warning::" + ("%s：锚点匹配 %d 次；跳过补丁" % (p.name, t.count(old))))
+            return
+    for old, new in pairs:
+        t = t.replace(old, new, 1)
+    p.write_text(t, encoding="utf-8")
+    print("经典 UI：%s 下载通知点击已加入" % p.name)
+
+
+# 1. AC DownloadNotification：进行中通知支持可选 contentIntent
+patch(ac / "DownloadNotification.kt", [
+    (
+        """        notificationAccentColor: Int,
+        downloadEstimator: DownloadEstimator,
+    ): Notification {""",
+        """        notificationAccentColor: Int,
+        downloadEstimator: DownloadEstimator,
+        contentIntent: PendingIntent? = null,
+    ): Notification {""",
+    ),
+    (
+        """            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setProgress(PERCENTAGE_MULTIPLIER, percentCopied, isIndeterminate)
+            .setOngoing(true)
+            .setWhen(downloadState.createdTime)
+            .setOnlyAlertOnce(true)
+            .addAction(getPauseAction(context, downloadState.id))
+            .addAction(getCancelAction(context, downloadState.id))
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setCompatGroup(NOTIFICATION_GROUP_KEY)
+            .build()""",
+        """            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setProgress(PERCENTAGE_MULTIPLIER, percentCopied, isIndeterminate)
+            .setOngoing(true)
+            .setWhen(downloadState.createdTime)
+            .setOnlyAlertOnce(true)
+            .addAction(getPauseAction(context, downloadState.id))
+            .addAction(getCancelAction(context, downloadState.id))
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setCompatGroup(NOTIFICATION_GROUP_KEY)
+            .build()
+            // 经典 UI：进行中的下载通知点击后进入下载列表。
+            .apply { contentIntent?.let { this.contentIntent = it } }""",
+    ),
+], "contentIntent?.let { this.contentIntent = it }")
+
+# 2. AC AbstractFetchDownloadService：把 contentIntent 传给进行中通知
+patch(ac / "AbstractFetchDownloadService.kt", [
+    (
+        "import android.app.Notification\n",
+        "import android.app.Notification\nimport android.app.PendingIntent\n",
+    ),
+    (
+        "    protected abstract val downloadFileWriter: DownloadFileWriter\n",
+        """    protected abstract val downloadFileWriter: DownloadFileWriter
+
+    /** 经典 UI：点进行中的下载通知要打开的页面；null 时通知仍然没有点击动作。 */
+    protected open val openDownloadsPageIntent: Intent? = null
+""",
+    ),
+    (
+        """                        notificationAccentColor = style.notificationAccentColor,
+                        downloadEstimator = downloadEstimator,
+                    )""",
+        """                        notificationAccentColor = style.notificationAccentColor,
+                        downloadEstimator = downloadEstimator,
+                        contentIntent =
+                            openDownloadsPageIntent?.let { pageIntent ->
+                                PendingIntent.getActivity(
+                                    context,
+                                    0,
+                                    pageIntent,
+                                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                                )
+                            },
+                    )""",
+    ),
+], "openDownloadsPageIntent")
+
+# 3. fenix DownloadService：提供指向 HomeActivity 的 Intent
+patch(fenix / "downloads/DownloadService.kt", [
+    (
+        "package org.mozilla.fenix.downloads\n\nimport mozilla.components.browser.state.store.BrowserStore\n",
+        "package org.mozilla.fenix.downloads\n\nimport android.content.Intent\nimport mozilla.components.browser.state.store.BrowserStore\n",
+    ),
+    (
+        "import org.mozilla.fenix.R\n",
+        "import org.mozilla.fenix.HomeActivity\nimport org.mozilla.fenix.R\n",
+    ),
+    (
+        """class DownloadService : AbstractFetchDownloadService() {
+    override val httpClient by lazy { components.core.client }""",
+        """class DownloadService : AbstractFetchDownloadService() {
+    // 经典 UI：点进行中的下载通知 → 回到 Firefox 并打开下载列表。
+    override val openDownloadsPageIntent: Intent?
+        get() = Intent(applicationContext, HomeActivity::class.java).apply {
+            putExtra("classic_open_downloads", true)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }
+
+    override val httpClient by lazy { components.core.client }""",
+    ),
+], "classic_open_downloads")
+
+# 4. fenix HomeActivity：冷启动与热启动都导航到下载列表
+patch(fenix / "HomeActivity.kt", [
+    (
+        """        supportActionBar?.hide()
+
+        lifecycle.addObservers(""",
+        """        supportActionBar?.hide()
+
+        // 经典 UI：从进行中的下载通知点进来时直接打开下载列表。
+        if (intent?.getBooleanExtra("classic_open_downloads", false) == true) {
+            navHost.navController.navigate(NavGraphDirections.actionGlobalDownloadsFragment())
+        }
+
+        lifecycle.addObservers(""",
+    ),
+    (
+        """    internal fun handleNewIntent(intent: Intent) {
+        if (this is ExternalAppBrowserActivity) {
+            return
+        }
+""",
+        """    internal fun handleNewIntent(intent: Intent) {
+        if (this is ExternalAppBrowserActivity) {
+            return
+        }
+
+        // 经典 UI：从进行中的下载通知点进来时直接打开下载列表。
+        if (intent.getBooleanExtra("classic_open_downloads", false)) {
+            setIntent(intent)
+            navHost.navController.navigate(NavGraphDirections.actionGlobalDownloadsFragment())
+            return
+        }
+""",
+    ),
+], "classic_open_downloads")
+PYDLNOTIFY
