@@ -173,6 +173,16 @@ expandedOffset = (when (args.accessPoint) { MenuAccessPoint.Home -> 56; else -> 
 
 末尾 `(数字)` 用的是 `replace(Regex("""\s*\(\d+\)\s*$"""), "")`，只吃「空格 + 纯数字括号 + 结尾」，扩展名里正常的括号标注不会被误伤。实测 161.0.1.115 生效（uBlock 的 `(0)` 消失）。
 
+### 6.5 标签预览的标题不再出现省略号 / 半截符号
+
+标签卡片（网格 `tabstray/ui/tabitems/TabGridTabItem.kt` 的 `Header`，列表 `TabListTabItem.kt`）原来用 `TextOverflow.Ellipsis`。直接把 overflow 改成 `Clip` 能去掉省略号，但 `Clip` 是**像素级**裁切，会把最后一个字或成对符号切一半 —— `』` 被切掉左半边，看起来就像一条 `-`。所以还得往前一步做**字符级截断**：
+
+- `TabGridTabItem.kt` 增加私有函数 `fitGridTabTitle()`：按显示宽度累加（中文算 2、英文算 1），预算 `MAX_TITLE_WIDTH_UNITS = 16`（约 8 个中文 / 16 个英文），超出就停
+- 结果再 `trimEnd()` 两次、中间夹一次 `trimEnd('-', '|', '·', '•', '—', '–', '_', ':', '：', ',', '，')`，把「标题 + 空格 + 分隔符」这种尾巴削掉（`『编程语言区』 -` → `『编程语言区』`）
+- **预算不能按「10 个中文」给 20**：卡片实际可用的标题宽度只够 16 宽左右，给大了还是会落到 `Clip` 的像素裁切里，等于白做
+
+`TabListTabItem.kt` 的两处（标题 `maxLines = 2`、地址 `maxLines = 1`）只把 `Ellipsis` 改成 `Clip`，列表模式宽度足够，只是不再画省略号。
+
 ### 7. 启动图标
 
 - 前景图标 12 个变体 + 默认图标统一改紫色渐变（`#FF3FE1B0 → #FF00B3F4 → #FF5561E9 → #FF7542E5`），渐变坐标取自 `mod/icon/`
