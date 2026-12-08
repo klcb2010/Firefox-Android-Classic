@@ -3091,3 +3091,67 @@ patch(fenix / "HomeActivity.kt", [
     ),
 ], "classic_open_downloads")
 PYDLNOTIFY
+
+# ---
+# 经典 UI：标签预览（网格卡片 / 列表）的标题超长时直接裁掉，不显示省略号。
+# ---
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/ui/tabitems" <<'PYTABELLIPSIS'
+import pathlib, sys
+d = pathlib.Path(sys.argv[1])
+
+
+def patch(name, pairs, label):
+    p = d / name
+    t = p.read_text(encoding="utf-8")
+    if "TextOverflow.Clip" in t:
+        print("经典 UI：%s 已无标题省略号，跳过" % name)
+        return
+    for old, new in pairs:
+        if t.count(old) != 1:
+            print("::warning::" + ("%s：锚点匹配 %d 次；跳过补丁" % (name, t.count(old))))
+            return
+    for old, new in pairs:
+        t = t.replace(old, new, 1)
+    p.write_text(t, encoding="utf-8")
+    print("经典 UI：%s %s" % (name, label))
+
+
+patch(
+    "TabGridTabItem.kt",
+    [
+        (
+            """            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,""",
+            """            maxLines = 1,
+            // 经典 UI：标题超长直接裁掉，不显示省略号。
+            overflow = TextOverflow.Clip,""",
+        ),
+    ],
+    "网格卡片标题改为不显示省略号",
+)
+
+patch(
+    "TabListTabItem.kt",
+    [
+        (
+            """                style = FirefoxTheme.typography.body1,
+                overflow = TextOverflow.Ellipsis,
+                maxLines = 2,""",
+            """                style = FirefoxTheme.typography.body1,
+                // 经典 UI：标题超长直接裁掉，不显示省略号。
+                overflow = TextOverflow.Clip,
+                maxLines = 2,""",
+        ),
+        (
+            """                style = FirefoxTheme.typography.body2,
+                overflow = TextOverflow.Ellipsis,
+                maxLines = 1,""",
+            """                style = FirefoxTheme.typography.body2,
+                // 经典 UI：地址超长也直接裁掉，不显示省略号。
+                overflow = TextOverflow.Clip,
+                maxLines = 1,""",
+        ),
+    ],
+    "列表标题与地址改为不显示省略号",
+)
+PYTABELLIPSIS
