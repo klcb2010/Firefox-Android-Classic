@@ -2776,13 +2776,14 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import mozilla.components.browser.state.selector.selectedTab
-import mozilla.components.concept.engine.HistoryItem
+import mozilla.components.browser.state.state.TabSessionState
+import mozilla.components.browser.state.state.content.HistoryState
 import org.mozilla.fenix.ext.components
 
 /**
  * 点击下载链接时 Gecko 会为窗口式下载开一个占位标签，下载开始后它停在 about:blank 且没人关。
  * 官方的 onDownloadStartedListener 只记录下载状态，这里补一次延时清扫。
- * 只处理「地址为空或 about:blank、历史里没有真实页面、且 10 秒内刚活动过」的标签，最多关一个。
+ * 只处理「地址为空或 about:blank、历史里没有真实页面、且 10 秒内刚创建/活动过」的标签，最多关一个。
  */
 object DownloadBlankTabGuard {
     private const val DELAY_MS = 900L
@@ -2799,27 +2800,32 @@ object DownloadBlankTabGuard {
             val state = components.core.store.state
             val now = System.currentTimeMillis()
             val selected = state.selectedTab
-            val target = if (
-                selected != null &&
-                isBlank(selected.content.url, selected.content.history) &&
-                (state.tabs.size <= 1 || now - selected.lastActiveTime < RECENT_MS)
-            ) {
-                selected
-            } else {
-                state.tabs.firstOrNull {
-                    now - it.lastActiveTime < RECENT_MS && isBlank(it.content.url, it.content.history)
+
+            // 当前选中的就是空白页：只有「唯一标签」或「刚创建」时才关，避免动到用户的老空白页。
+            if (selected != null && isBlank(selected.content.url, selected.content.history)) {
+                if (state.tabs.size <= 1 || isRecent(selected, now)) {
+                    components.useCases.tabsUseCases.removeTab(selected.id)
                 }
+                return@runCatching
             }
-            target?.let { components.useCases.tabsUseCases.removeTab(it.id) }
+
+            // 否则找最近刚出现的空白标签（窗口式下载的占位标签）。
+            state.tabs.firstOrNull {
+                isBlank(it.content.url, it.content.history) && isRecent(it, now)
+            }?.let { components.useCases.tabsUseCases.removeTab(it.id) }
         }
     }
 
-    private fun isBlank(url: String?, history: List<HistoryItem>?): Boolean {
+    private fun isRecent(tab: TabSessionState, now: Long): Boolean =
+        now - maxOf(tab.lastAccess, tab.createdAt) < RECENT_MS
+
+    private fun isBlank(url: String?, history: HistoryState?): Boolean {
         val u = url.orEmpty()
         if (u.isNotEmpty() && u != "about:blank") return false
-        return history.orEmpty().all { it.uri.isEmpty() || it.uri == "about:blank" }
+        return history?.items.orEmpty().all { it.uri.isEmpty() || it.uri == "about:blank" }
     }
 }
+
 KOTLIN_BLANKTAB
 
 python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/browser/BaseBrowserFragment.kt" <<'PYBLANKTAB'
