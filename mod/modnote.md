@@ -131,6 +131,26 @@ expandedOffset = (when (args.accessPoint) { MenuAccessPoint.Home -> 56; else -> 
 
 不涉及 `TextOverflow.Ellipsis`（那是 Compose 的截断枚举，不是文案）。
 
+### 6.2 下载后不再残留空白标签页
+
+现象：点下载链接（GitHub release 的 apk 就是一个典型），下载开始后多出一个 `about:blank` 空白标签页，而且还是**选中**状态，得手动关。
+
+原因不在我们的回移补丁里，是上游行为：窗口式下载会开一个占位标签，下载开始后它停在 `about:blank`，而 fenix 的 `BaseBrowserFragment` 里 `onDownloadStartedListener` 只有一行 `dispatch(AppAction.DownloadAction.DownloadInProgress(downloadId))`，没有任何清理标签的逻辑。
+
+做法（`apply-classic-ui.sh` 末尾）：
+
+- 新增 `fenix/app/src/main/java/org/mozilla/fenix/downloads/DownloadBlankTabGuard.kt`，`sweep(context)` 用 `Handler(mainLooper).postDelayed(900ms)` 做一次延时清扫
+- `BaseBrowserFragment.kt` 的 `onDownloadStartedListener` 里加一行 `DownloadBlankTabGuard.sweep(context)`（另加一个 import）
+- 判据严格，最多关一个：地址为空或 `about:blank`、历史里没有真实页面、且 10 秒内创建/活动过。当前选中的标签本身是空白页时优先处理它；否则才去找最近刚出现的空白标签。不满足就什么都不做
+
+161 的 API 与 main 分支不同，这里踩了三个坑（都是 Kotlin 编译期报错）：
+
+1. `content.history` 是 `HistoryState` 而不是 `List<HistoryItem>`，要取 `.items`；`HistoryItem` 的包是 `mozilla.components.concept.engine.history`
+2. `TabSessionState` **没有** `lastActiveTime`（main 分支才有），要用 `maxOf(tab.lastAccess, tab.createdAt)`；`createdAt` 默认就是创建时间，不依赖 `LastAccessMiddleware`
+3. `selectedTab` 是 `mozilla.components.browser.state.selector.selectedTab` 扩展属性，得单独 import
+
+实测 161.0.1.112 生效（下载后不再多出空白页）。
+
 ### 7. 启动图标
 
 - 前景图标 12 个变体 + 默认图标统一改紫色渐变（`#FF3FE1B0 → #FF00B3F4 → #FF5561E9 → #FF7542E5`），渐变坐标取自 `mod/icon/`
