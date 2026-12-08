@@ -2763,3 +2763,89 @@ if t.count(old) != 1:
 p.write_text(t.replace(old, new, 1), encoding="utf-8")
 print("经典 UI：拖动时收起菜单已加入")
 PYDISMISSMENU
+
+# ---
+# 经典 UI：下载链接命中后，清掉 Gecko 留下的 about:blank 占位标签页。
+# 官方的 onDownloadStartedListener 只记录下载状态，不处理窗口式下载开的占位标签，
+# 结果下载完多出一个空白页。这里在下载开始时补一次延时清扫，只碰空白标签。
+# ---
+cat > "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/downloads/DownloadBlankTabGuard.kt" <<'KOTLIN_BLANKTAB'
+package org.mozilla.fenix.downloads
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import mozilla.components.browser.state.selector.selectedTab
+import mozilla.components.concept.engine.HistoryItem
+import org.mozilla.fenix.ext.components
+
+/**
+ * 点击下载链接时 Gecko 会为窗口式下载开一个占位标签，下载开始后它停在 about:blank 且没人关。
+ * 官方的 onDownloadStartedListener 只记录下载状态，这里补一次延时清扫。
+ * 只处理「地址为空或 about:blank、历史里没有真实页面、且 10 秒内刚活动过」的标签，最多关一个。
+ */
+object DownloadBlankTabGuard {
+    private const val DELAY_MS = 900L
+    private const val RECENT_MS = 10_000L
+
+    fun sweep(context: Context) {
+        val appContext = context.applicationContext
+        Handler(Looper.getMainLooper()).postDelayed({ closeBlankTab(appContext) }, DELAY_MS)
+    }
+
+    private fun closeBlankTab(context: Context) {
+        runCatching {
+            val components = context.components
+            val state = components.core.store.state
+            val now = System.currentTimeMillis()
+            val selected = state.selectedTab
+            val target = if (
+                selected != null &&
+                isBlank(selected.content.url, selected.content.history) &&
+                (state.tabs.size <= 1 || now - selected.lastActiveTime < RECENT_MS)
+            ) {
+                selected
+            } else {
+                state.tabs.firstOrNull {
+                    now - it.lastActiveTime < RECENT_MS && isBlank(it.content.url, it.content.history)
+                }
+            }
+            target?.let { components.useCases.tabsUseCases.removeTab(it.id) }
+        }
+    }
+
+    private fun isBlank(url: String?, history: List<HistoryItem>?): Boolean {
+        val u = url.orEmpty()
+        if (u.isNotEmpty() && u != "about:blank") return false
+        return history.orEmpty().all { it.uri.isEmpty() || it.uri == "about:blank" }
+    }
+}
+KOTLIN_BLANKTAB
+
+python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/browser/BaseBrowserFragment.kt" <<'PYBLANKTAB'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+if "DownloadBlankTabGuard" in t:
+    print("经典 UI：下载后清理空白标签页已存在，跳过")
+    raise SystemExit(0)
+imp_old = "import org.mozilla.fenix.downloads.DownloadService\n"
+imp_new = "import org.mozilla.fenix.downloads.DownloadBlankTabGuard\nimport org.mozilla.fenix.downloads.DownloadService\n"
+old = (
+    "                onDownloadStartedListener = { downloadId ->\n"
+    "                    context.components.appStore.dispatch(AppAction.DownloadAction.DownloadInProgress(downloadId))\n"
+    "                },\n"
+)
+new = (
+    "                onDownloadStartedListener = { downloadId ->\n"
+    "                    context.components.appStore.dispatch(AppAction.DownloadAction.DownloadInProgress(downloadId))\n"
+    "                    DownloadBlankTabGuard.sweep(context)\n"
+    "                },\n"
+)
+if t.count(imp_old) != 1 or t.count(old) != 1:
+    print("::warning::" + ("下载后清理空白标签页：锚点匹配 import=%d listener=%d；跳过补丁" % (t.count(imp_old), t.count(old))))
+    raise SystemExit(0)
+t = t.replace(imp_old, imp_new, 1).replace(old, new, 1)
+p.write_text(t, encoding="utf-8")
+print("经典 UI：下载后清理空白标签页已加入")
+PYBLANKTAB
