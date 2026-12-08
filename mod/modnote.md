@@ -141,7 +141,8 @@ expandedOffset = (when (args.accessPoint) { MenuAccessPoint.Home -> 56; else -> 
 
 - 新增 `fenix/app/src/main/java/org/mozilla/fenix/downloads/DownloadBlankTabGuard.kt`，`sweep(context)` 用 `Handler(mainLooper).postDelayed(900ms)` 做一次延时清扫
 - `BaseBrowserFragment.kt` 的 `onDownloadStartedListener` 里加一行 `DownloadBlankTabGuard.sweep(context)`（另加一个 import）
-- 判据严格，最多关一个：地址为空或 `about:blank`、历史里没有真实页面、且 10 秒内创建/活动过。当前选中的标签本身是空白页时优先处理它；否则才去找最近刚出现的空白标签。不满足就什么都不做
+- **判据是「下载开始那一刻的快照」**：`sweep()` 先在主线程同步记下当时已存在的「空白标签 id 集合」和当前选中的 id，900ms 后只从这个名单里挑，且要求它此刻仍是空白页、历史里没有真实页面，并且满足其一：有 `parentId`（窗口式打开的占位标签）、就是下载时选中的那个、10 秒内新建。最多关一个，不满足就什么都不做
+- **别只按「最近新建的空白标签」判断**：第一版就是那么写的，结果用户点 `+` 新建标签后立刻被关掉（下载开始后 900ms 窗口内新建的空白页命中了判据）。改成快照名单后，之后新建的标签根本不在名单里，碰不到
 
 161 的 API 与 main 分支不同，这里踩了三个坑（都是 Kotlin 编译期报错）：
 
@@ -150,6 +151,25 @@ expandedOffset = (when (args.accessPoint) { MenuAccessPoint.Home -> 56; else -> 
 3. `selectedTab` 是 `mozilla.components.browser.state.selector.selectedTab` 扩展属性，得单独 import
 
 实测 161.0.1.112 生效（下载后不再多出空白页）。
+
+### 6.3 进行中的下载通知点击进入下载列表
+
+「下载完成」的通知本来就带 contentIntent（打开文件），但「进行中」那条从 148 到 161 上游都没有 contentIntent —— 点它没反应，不像老版本那样能进下载列表。这里补上（属于新增能力，不是恢复历史行为）：
+
+- AC `DownloadNotification.createOngoingDownloadNotification` 增加可选参数 `contentIntent: PendingIntent? = null`，`build()` 之后接 `.apply { contentIntent?.let { this.contentIntent = it } }`
+- AC `AbstractFetchDownloadService` 增加 `protected open val openDownloadsPageIntent: Intent? = null`，`DOWNLOADING` 分支里用 `PendingIntent.getActivity(context, 0, it, FLAG_IMMUTABLE or FLAG_UPDATE_CURRENT)` 传下去
+- fenix `DownloadService` 把它 override 成 `Intent(applicationContext, HomeActivity::class.java)` + `putExtra("classic_open_downloads", true)` + `FLAG_ACTIVITY_NEW_TASK or FLAG_ACTIVITY_SINGLE_TOP`
+- fenix `HomeActivity` 两处：onCreate 里 `supportActionBar?.hide()` 之后、以及 `handleNewIntent` 开头（`ExternalAppBrowserActivity` 判断之后），读 extra 后 `navHost.navController.navigate(NavGraphDirections.actionGlobalDownloadsFragment())`
+
+`mod/148/apply.sh` 的 AC 安全检查只放行白名单里的文件，这次要给 `DownloadNotification.kt` 和 `AbstractFetchDownloadService.kt` 加白名单。实测 161.0.1.114 可用。
+
+### 6.4 三点菜单里的扩展项（长名字 / 状态数字）
+
+- 名字过长时换行：`IconListItem(maxLabelLines = 2)`，同时按显示宽度截断 —— `fitClassicMenuLabel()` 里中文算 2、英文算 1，预算 `CLASSIC_MENU_LABEL_WIDTH = 24`；砍在英文单词中间时回退到最近的空格，**不加省略号**
+- 扩展会把状态拼在 label 里，先削掉再截断：第一个冒号（`:` / `：`）之后的全部内容（如 `Global Speed: `），以及末尾的 `(数字)` 计数（如 `uBlock Origin (0)`）
+- 右侧角标（Fenix 的 `Badge(badgeText = ...)`）整段不渲染
+
+改动集中在 `components/menu/compose/MenuItem.kt` 的 `WebExtensionMenuItem`：加一个私有扩展函数 `fitClassicMenuLabel()`、`label` 走它、`maxLabelLines = 2`、删掉 `Badge` 那段调用。
 
 ### 7. 启动图标
 
