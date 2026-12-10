@@ -502,10 +502,30 @@ fi
 # ---------------------------------------------------------------------------
 MENU_CONF_DIR="$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/configuration"
 for conf in BrowserMenuConfiguration.kt HomeMenuConfiguration.kt CustomTabMenuConfiguration.kt; do
-  if [[ -f "$MENU_CONF_DIR/$conf" ]] && grep -q "presentationMode = Grid," "$MENU_CONF_DIR/$conf"; then
-    sed -i 's/presentationMode = Grid,/presentationMode = Row,/' "$MENU_CONF_DIR/$conf"
-    echo "  - $conf: presentationMode Grid -> Row (vertical list)"
-  fi
+  # 只把「库」分组（历史/书签/下载/密码）改成单行；页面控制那 4 个图标（后退/前进/分享/刷新）
+  # 在 148 里就是一排，必须保持 Grid。162 之前这里是无差别 sed，把页面控制也压成了竖排。
+  command python3 - "$MENU_CONF_DIR/$conf" <<'PYLIBROW'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+if not p.exists():
+    raise SystemExit(0)
+t = p.read_text(encoding="utf-8")
+if "id = LIBRARY_GROUP_ID" not in t:
+    raise SystemExit(0)
+lines = t.split("\n")
+changed = 0
+for i, line in enumerate(lines):
+    if "id = LIBRARY_GROUP_ID" in line:
+        for j in range(i, min(i + 5, len(lines))):
+            if "presentationMode = Grid" in lines[j]:
+                lines[j] = lines[j].replace("presentationMode = Grid", "presentationMode = Row")
+                changed += 1
+                break
+        break
+if changed:
+    p.write_text("\n".join(lines), encoding="utf-8")
+    print("  - %s: 库分组 Grid -> Row" % p.name)
+PYLIBROW
 done
 
 # ---------------------------------------------------------------------------
