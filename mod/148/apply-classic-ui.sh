@@ -3,6 +3,22 @@ set -euo pipefail
 
 ROOT="${1:?用法：$0 <mozilla-central源码目录> <148经典源码SHA>}"
 CLASSIC_SHA="${2:?缺少Firefox 148经典源码SHA}"
+# 上游重构后目标文件可能已经不存在（例如 162 把菜单整体搬家）。
+# 补丁一律走这个封装：文件缺失只报警跳过，不让整条构建失败，方便跟着上游往前跟。
+apply_block() {
+  local target="$1"
+  if [[ -d "$target" ]]; then
+    command python3 - "$@"
+    return $?
+  fi
+  if [[ ! -f "$target" ]]; then
+    echo "::warning::上游文件已不存在，跳过补丁：${target#"$ROOT"/}"
+    cat > /dev/null
+    return 0
+  fi
+  command python3 - "$@"
+}
+
 SETTINGS="$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/utils/Settings.kt"
 
 if [[ ! -f "$SETTINGS" ]]; then
@@ -10,7 +26,7 @@ if [[ ! -f "$SETTINGS" ]]; then
   exit 1
 fi
 
-python3 - "$SETTINGS" <<'PY'
+apply_block "$SETTINGS" <<'PY'
 from pathlib import Path
 import re
 import sys
@@ -83,13 +99,21 @@ copy_classic_ui_file() {
   local relative_path="$1"
   local destination="$ROOT/$relative_path"
   mkdir -p "$(dirname "$destination")"
-  if ! git -C "$ROOT" show "$CLASSIC_SHA:$relative_path" > "$destination"; then
+  if ! git -C "$ROOT" show "$CLASSIC_SHA:$relative_path" > "$destination" 2>/dev/null; then
     rm -f "$destination"
-    curl --fail --location --silent --show-error --retry 4 --retry-all-errors --retry-delay 2 --connect-timeout 20 --max-time 120 \
+    if ! curl --fail --location --silent --show-error --retry 4 --retry-all-errors --retry-delay 2 --connect-timeout 20 --max-time 120 \
       "https://raw.githubusercontent.com/mozilla-firefox/firefox/$CLASSIC_SHA/$relative_path" \
-      -o "$destination"
+      -o "$destination"; then
+      rm -f "$destination"
+      echo "::warning::取不到 148 基线文件，跳过：$relative_path"
+      return 0
+    fi
   fi
-  test -s "$destination"
+  if [[ ! -s "$destination" ]]; then
+    rm -f "$destination"
+    echo "::warning::148 基线文件为空，跳过：$relative_path"
+    return 0
+  fi
   echo "  - restored 148 UI: $relative_path"
 }
 
@@ -109,7 +133,7 @@ copy_classic_ui_file "mobile/android/fenix/app/src/main/java/org/mozilla/fenix/t
 
 # Adapt the 148 homepage header to the 161 caller while retaining the 148
 # wordmark and private-mode control layout.
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/ui/HomepageHeader.kt" <<'PY'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/ui/HomepageHeader.kt" <<'PY'
 from pathlib import Path
 import sys
 
@@ -154,7 +178,7 @@ PY
 
 # Keep the classic compact action-row arrangement. The one 161-only transient
 # action is rendered as its icon so newer middleware remains compatible.
-python3 - "$ROOT/mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/ActionContainer.kt" <<'PY'
+apply_block "$ROOT/mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/ActionContainer.kt" <<'PY'
 from pathlib import Path
 import sys
 
@@ -197,7 +221,7 @@ PY
 
 # Keep the Firefox 161 wrapper's divider control while restoring the 148
 # navigation-bar layout.
-python3 - "$ROOT/mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/NavigationBar.kt" <<'PY'
+apply_block "$ROOT/mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/NavigationBar.kt" <<'PY'
 from pathlib import Path
 import sys
 
@@ -220,7 +244,7 @@ PY
 # The 161 BrowserToolbar wrapper supplies extra visual parameters introduced
 # by the redesign. The restored 148 display composable intentionally uses the
 # original layout and does not consume those redesign-only parameters.
-python3 - "$ROOT/mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/BrowserToolbar.kt" <<'PY'
+apply_block "$ROOT/mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar/BrowserToolbar.kt" <<'PY'
 from pathlib import Path
 import re
 import sys
@@ -294,7 +318,7 @@ PY
 # ---------------------------------------------------------------------------
 TOOLBAR_DIR="$ROOT/mobile/android/android-components/components/compose/browser-toolbar/src/main/java/mozilla/components/compose/browser/toolbar"
 
-python3 - "$TOOLBAR_DIR/BrowserDisplayToolbar.kt" <<'PY'
+apply_block "$TOOLBAR_DIR/BrowserDisplayToolbar.kt" <<'PY'
 from pathlib import Path
 import sys
 
@@ -309,7 +333,7 @@ path.write_text(source, encoding="utf-8")
 print("Classic toolbar resizeMode adapted for Firefox 161 Compose.")
 PY
 
-python3 - "$TOOLBAR_DIR/ui/PopupToMenuItemsMapper.kt" <<'PY'
+apply_block "$TOOLBAR_DIR/ui/PopupToMenuItemsMapper.kt" <<'PY'
 from pathlib import Path
 import sys
 
@@ -328,7 +352,7 @@ PY
 # DeprecationLevel.ERROR（要求改用 V2 / 自行测量宽度）。161 自身的
 # FullDisplayToolbar 已不再依赖自适应信息，改用 constraints 宽度判定。
 # 这里保留 148 的布局与阈值，只把宽度来源换成 Compose 的 LocalConfiguration。
-python3 - "$TOOLBAR_DIR/ui/FullDisplayToolbar.kt" <<'PY'
+apply_block "$TOOLBAR_DIR/ui/FullDisplayToolbar.kt" <<'PY'
 from pathlib import Path
 import sys
 
@@ -363,7 +387,7 @@ PY
 # 148 -> 161 API 适配：148 的 HomepageHeader 预览使用 org.mozilla.fenix.theme.Theme
 # 与 ThemeProvider 作为 @PreviewParameter，而 161 已移除这两个预览辅助类型。
 # 预览代码不参与 APK 产物，移除预览函数及其导入；布局与交互保持不变。
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/ui/HomepageHeader.kt" <<'PY'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/ui/HomepageHeader.kt" <<'PY'
 from pathlib import Path
 import sys
 
@@ -395,7 +419,7 @@ PY
 # LibraryMenuGroup（历史/书签/下载/密码）用 Row + weight 排成宫格，这里改回
 # Column 纵向排列，每个条目占满一行，与 148 旧版观感一致。
 # ---------------------------------------------------------------------------
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MainMenu.kt" <<'PYMENULIST'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MainMenu.kt" <<'PYMENULIST'
 from pathlib import Path
 import sys
 
@@ -444,7 +468,7 @@ PYMENULIST
 # 入口 MenuDialogFragment（actionGlobalMenuDialogFragment），它渲染的是
 # MainMenu.kt（上面已改成纵向列表）。关闭该开关即回到 148 的菜单路径。
 # ---------------------------------------------------------------------------
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/utils/Settings.kt" <<'PYMENUFLAG'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/utils/Settings.kt" <<'PYMENUFLAG'
 from pathlib import Path
 import sys
 
@@ -493,7 +517,7 @@ done
 #  2) BrowserNavigationBar 的 hideWhenKeyboardShown 由 true 改为 false，
 #     避免键盘状态判据让 AnimatedVisibility 初始不可见。
 # ---------------------------------------------------------------------------
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/toolbar/BrowserToolbarMiddleware.kt" <<'PYNAV2'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/toolbar/BrowserToolbarMiddleware.kt" <<'PYNAV2'
 from pathlib import Path
 import sys
 
@@ -550,7 +574,7 @@ fi
 # ---
 # 经典 UI：底部导航栏动作硬编码（主页/后退/前进/分享/刷新），不再依赖工具栏 store 数据流。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/toolbar/BrowserNavigationBar.kt" <<'PYNAVBAR'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/toolbar/BrowserNavigationBar.kt" <<'PYNAVBAR'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 b = p.read_text(encoding="utf-8")
@@ -619,7 +643,7 @@ PYNAVBAR
 # ---
 # 经典 UI：菜单中的「更多」分组默认展开（148 是一次列出全部条目）。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/store/MenuState.kt" <<'PYMOREEXP'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/store/MenuState.kt" <<'PYMOREEXP'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -638,7 +662,7 @@ PYMOREEXP
 # ---
 # 经典 UI：菜单浮层改为窄卡片（148 的菜单约为屏宽 2/3 的居中卡片）。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/compose/navigation/BottomSheetScene.kt" <<'PYNARROW'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/compose/navigation/BottomSheetScene.kt" <<'PYNARROW'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -666,7 +690,7 @@ PYNARROW
 # ---
 # 经典 UI：地址栏右侧第一个按钮固定为主页（148 恒有房子键）。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/toolbar/BrowserToolbarMiddleware.kt" <<'PYHOMEBTN'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/toolbar/BrowserToolbarMiddleware.kt" <<'PYHOMEBTN'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -685,7 +709,7 @@ PYHOMEBTN
 # ---
 # 经典 UI：不显示底部导航栏（148 的形态不需要它）。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/toolbar/BrowserNavigationBar.kt" <<'PYNONAVBAR'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/toolbar/BrowserNavigationBar.kt" <<'PYNONAVBAR'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -705,7 +729,7 @@ PYNONAVBAR
 # ---
 # 经典 UI：菜单宽度直接收窄 dimen（Compose 菜单与旧版菜单都用这个值）。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/res/values/dimens.xml" <<'PYDIMEN'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/res/values/dimens.xml" <<'PYDIMEN'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -728,7 +752,7 @@ for CLASSIC_WIDTH_FILE in \
   "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuFragment.kt" \
   "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuDialogFragment.kt"
 do
-python3 - "$CLASSIC_WIDTH_FILE" <<'PYWIDTH'
+apply_block "$CLASSIC_WIDTH_FILE" <<'PYWIDTH'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 if not p.exists():
@@ -760,7 +784,7 @@ for CLASSIC_MENU_FILE in \
   "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuFragment.kt" \
   "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuDialogFragment.kt"
 do
-python3 - "$CLASSIC_MENU_FILE" <<'PYRIGHT'
+apply_block "$CLASSIC_MENU_FILE" <<'PYRIGHT'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 if not p.exists():
@@ -809,7 +833,7 @@ done
 # ---
 # 经典 UI：菜单条目改成 148 的样子（统一背景 + 条目间细分割线）。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MenuItem.kt" <<'PYDIVIDER'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MenuItem.kt" <<'PYDIVIDER'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -860,7 +884,7 @@ PYDIVIDER
 # ---
 # 经典 UI：行尾徽标/下拉按钮去掉胶囊背景（148 风格，只留文字与箭头）。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MenuItem.kt" <<'PYBTNBG'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MenuItem.kt" <<'PYBTNBG'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -878,7 +902,7 @@ p.write_text(t.replace(old, new, 1), encoding="utf-8")
 print("经典 UI：徽标背景已去掉")
 PYBTNBG
 
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/ExtensionsMenuItem.kt" <<'PYCHEVBG'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/ExtensionsMenuItem.kt" <<'PYCHEVBG'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 if not p.exists():
@@ -908,7 +932,7 @@ PYCHEVBG
 # ---
 # 经典 UI：全部列表项统一为「无自身背景 + 分割线」（148 的统一背景观感）。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MenuItem.kt" <<'PYALLBG'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MenuItem.kt" <<'PYALLBG'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -931,7 +955,7 @@ else:
     print("经典 UI：列表项背景已处理过，跳过")
 PYALLBG
 
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/LibraryMenuItem.kt" <<'PYLIBBG'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/LibraryMenuItem.kt" <<'PYLIBBG'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -958,7 +982,7 @@ PYLIBBG
 # ---
 # 经典 UI：账号（登录）项去掉自带背景，改为统一背景 + 分割线。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/header/MozillaAccountMenuItem.kt" <<'PYACCTBG'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/header/MozillaAccountMenuItem.kt" <<'PYACCTBG'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -994,7 +1018,7 @@ PYACCTBG
 # ---
 # 经典 UI：历史/书签/下载/密码 从横排卡片改为 148 的纵向列表（图标左、文字右）。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MainMenu.kt" <<'PYLIBLIST'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MainMenu.kt" <<'PYLIBLIST'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -1062,7 +1086,7 @@ for CLASSIC_MENU_FILE in \
   "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuFragment.kt" \
   "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuDialogFragment.kt"
 do
-python3 - "$CLASSIC_MENU_FILE" <<'PYTOPSHEET'
+apply_block "$CLASSIC_MENU_FILE" <<'PYTOPSHEET'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 if not p.exists():
@@ -1101,7 +1125,7 @@ done
 # ---
 # 经典 UI：去掉菜单顶部的拖拽横条。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuFragment.kt" <<'PYNOHANDLE'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuFragment.kt" <<'PYNOHANDLE'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -1119,7 +1143,7 @@ PYNOHANDLE
 # ---
 # 经典 UI：菜单分组去掉独立圆角容器与项间空隙，统一成一块大背景 + 分割线。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MenuGroup.kt" <<'PYGROUPBG'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MenuGroup.kt" <<'PYGROUPBG'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -1147,7 +1171,7 @@ PYGROUPBG
 # ---
 # 经典 UI：去掉扩展项右侧的已安装数量计数（保留展开箭头）。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/ExtensionsMenuItem.kt" <<'PYEXTCOUNT'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/ExtensionsMenuItem.kt" <<'PYEXTCOUNT'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -1165,7 +1189,7 @@ PYEXTCOUNT
 # ---
 # 经典 UI：菜单顶部不高于搜索栏（展开时留出工具栏高度）。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuFragment.kt" \
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuFragment.kt" \
          "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuDialogFragment.kt" <<'PYOFFSET'
 import sys, pathlib
 for path in sys.argv[1:]:
@@ -1199,7 +1223,7 @@ PYOFFSET
 # ---
 # 经典 UI：旧版菜单也隐藏顶部横条。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuDialogFragment.kt" <<'PYNOHANDLE2'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuDialogFragment.kt" <<'PYNOHANDLE2'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -1220,7 +1244,7 @@ PYNOHANDLE2
 # ---
 # 经典 UI：去掉「翻译页面 / 反馈网站问题 / 在应用中打开 / 添加到主屏幕 / 打印」。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/configuration/BrowserMenuConfiguration.kt" <<'PYDELITEMS'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/configuration/BrowserMenuConfiguration.kt" <<'PYDELITEMS'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -1259,7 +1283,7 @@ PYDELITEMS
 # ---
 # 经典 UI：前进/后退/分享/刷新 那一行去掉自身背景，统一用菜单大背景。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MenuNavigation.kt" <<'PYNAVNOBG'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MenuNavigation.kt" <<'PYNAVNOBG'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -1286,7 +1310,7 @@ PYNAVNOBG
 # 经典 UI：从「更多」子菜单里删除 翻译页面 / 反馈网站问题 / 添加到主屏幕 / 在应用中打开 / 打印。
 # （这一版菜单由 MenuDialogFragment + MoreSettingsSubmenu 渲染，改配置不生效。）
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MoreSettingsSubmenu.kt" <<'PYDELMORE'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MoreSettingsSubmenu.kt" <<'PYDELMORE'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -1335,7 +1359,7 @@ PYDELMORE
 # ---
 # 经典 UI：菜单顶边再下移，平齐搜索栏底部。
 # ---
-python3 - "$ROOT" <<'PYOFFSET2'
+apply_block "$ROOT" <<'PYOFFSET2'
 import sys, pathlib
 root = sys.argv[1]
 for name in ["MenuFragment.kt", "MenuDialogFragment.kt"]:
@@ -1368,7 +1392,7 @@ PYOFFSET2
 # ---
 # 经典 UI：恢复「退出 Firefox」菜单项（161 把它绑在一个设置开关上）。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuDialogFragment.kt" <<'PYQUIT'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuDialogFragment.kt" <<'PYQUIT'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -1386,7 +1410,7 @@ PYQUIT
 # ---
 # 经典 UI：忽略用户自定义的菜单布局（曾把「退出」分组隐藏），强制使用默认分组。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuFragment.kt" <<'PYNOCTM'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuFragment.kt" <<'PYNOCTM'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -1404,7 +1428,7 @@ PYNOCTM
 # ---
 # 经典 UI：退出分组无条件渲染（不再受 showQuitMenu 开关影响）。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MainMenu.kt" <<'PYQUITALWAYS'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MainMenu.kt" <<'PYQUITALWAYS'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -1425,7 +1449,7 @@ PYQUITALWAYS
 # ---
 # 经典 UI：再删「另存为 PDF」，缩短「更多」列表让底部退出项可见。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MoreSettingsSubmenu.kt" <<'PYDELPDF'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MoreSettingsSubmenu.kt" <<'PYDELPDF'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -1442,7 +1466,7 @@ PYDELPDF
 # ---
 # 经典 UI：标签页菜单只保留「关闭所有标签页」。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/ui/fab/TabManagerFloatingToolbar.kt" <<'PYTABMENU'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/ui/fab/TabManagerFloatingToolbar.kt" <<'PYTABMENU'
 import re, sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -1465,7 +1489,7 @@ PYTABMENU
 # ---
 # 经典 UI：标签页工具栏去掉搜索图标与底部三点菜单（菜单改到顶部）。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/ui/fab/TabManagerFloatingToolbar.kt" <<'PYFABTRIM'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/ui/fab/TabManagerFloatingToolbar.kt" <<'PYFABTRIM'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -1520,7 +1544,7 @@ PYFABTRIM
 # ---
 # 经典 UI：顶部加三点菜单（仅「关闭所有标签页」）。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/ui/banner/TabsTrayBanner.kt" <<'PYTOPMENU'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/ui/banner/TabsTrayBanner.kt" <<'PYTOPMENU'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -1644,7 +1668,7 @@ PYTOPMENU
 # ---
 # 经典 UI：把「关闭所有标签页」回调接到顶部菜单。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/ui/tabstray/TabsTray.kt" <<'PYWIRE'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/ui/tabstray/TabsTray.kt" <<'PYWIRE'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -1667,7 +1691,7 @@ PYWIRE
 # ---
 # 经典 UI：扩展行只隐藏描述文字，保留箭头与展开/收起行为。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/ExtensionsMenuItem.kt" <<'PYEXTDESC2'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/ExtensionsMenuItem.kt" <<'PYEXTDESC2'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -1685,7 +1709,7 @@ PYEXTDESC2
 # ---
 # 经典 UI：删掉标签页界面左下角残留的空卡片。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/ui/fab/TabManagerFloatingToolbar.kt" <<'PYNOCARD'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/ui/fab/TabManagerFloatingToolbar.kt" <<'PYNOCARD'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -1721,7 +1745,7 @@ PYNOCARD
 # ---
 # 经典 UI 主页：去掉 Logo、隐私按钮、故事按钮。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/ui/HomepageHeader.kt" <<'PYNOHDR'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/ui/HomepageHeader.kt" <<'PYNOHDR'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -1751,7 +1775,7 @@ PYNOHDR
 # ---
 # 经典 UI 主页：去掉「快捷方式 / 显示全部」标题行。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/ui/Homepage.kt" <<'PYNOSEC'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/ui/Homepage.kt" <<'PYNOSEC'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -1773,7 +1797,7 @@ PYNOSEC
 # ---
 # 经典 UI 主页：快捷方式上限改为 12 个。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/topsites/TopSitesConfigConstants.kt" <<'PYTSCNT'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/topsites/TopSitesConfigConstants.kt" <<'PYTSCNT'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -1791,7 +1815,7 @@ PYTSCNT
 # ---
 # 经典 UI 主页：快捷方式默认展开显示全部，并且不显示「添加快捷方式」占位。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/topsites/TopSites.kt" <<'PYTSOPEN'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/topsites/TopSites.kt" <<'PYTSOPEN'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -1814,7 +1838,7 @@ PYTSOPEN
 # ---
 # 经典 UI 主页：清空 WordmarkAndLogo 本身（不依赖调用处锚点）。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/ui/WordmarkAndLogo.kt" <<'PYLOGO'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/ui/WordmarkAndLogo.kt" <<'PYLOGO'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -1839,7 +1863,7 @@ PYLOGO
 # ---
 # 经典 UI：地址栏去掉「搜索或输入网址」占位。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/res/values/strings.xml" \
+apply_block "$ROOT/mobile/android/fenix/app/src/main/res/values/strings.xml" \
          "$ROOT/mobile/android/fenix/app/src/main/res/values-zh-rCN/strings.xml" <<'PYHINT'
 import re, sys, pathlib
 for path in sys.argv[1:]:
@@ -1859,7 +1883,7 @@ PYHINT
 # 经典 UI：去掉所有文案末尾的省略号（… / ... / XML 实体），强迫症友好。
 # 覆盖 fenix 与 android-components 的全部语言 resources。
 # ---
-python3 - "$ROOT/mobile/android" <<'PYNOELLIPSIS'
+apply_block "$ROOT/mobile/android" <<'PYNOELLIPSIS'
 import pathlib, re, sys
 root = pathlib.Path(sys.argv[1])
 TAIL = re.compile(r'(?:\s*(?:…|\.\.\.|&#8230;|&#x2026;))+\s*$')
@@ -1912,7 +1936,7 @@ PYNOELLIPSIS
 # ---
 # 经典 UI：快捷方式去掉钉子图标。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/topsites/TopSites.kt" <<'PYNOPIN'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/topsites/TopSites.kt" <<'PYNOPIN'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -1930,7 +1954,7 @@ PYNOPIN
 # ---
 # 经典 UI：工具栏不显示阅读模式图标。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/toolbar/BrowserToolbarMiddleware.kt" <<'PYNOREADER'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/toolbar/BrowserToolbarMiddleware.kt" <<'PYNOREADER'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -1953,7 +1977,7 @@ PYNOREADER
 # ---
 # 经典 UI：安全图标不显示蓝点高亮。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/toolbar/BrowserToolbarMiddleware.kt" <<'PYNODOT'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/toolbar/BrowserToolbarMiddleware.kt" <<'PYNODOT'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -1974,7 +1998,7 @@ PYNODOT
 # ---
 # 经典 UI 主页：整个 HomepageHeader 不渲染（彻底去掉 logo/wordmark/顶部按钮行）。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/ui/Homepage.kt" <<'PYNOHDRCALL'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/ui/Homepage.kt" <<'PYNOHDRCALL'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -1995,7 +2019,7 @@ PYNOHDRCALL
 # 经典 UI：应用图标换成紫色渐变（12 个变体 + 默认图标统一）。
 # 颜色取自 mod/icon 里官方紫色图标的 gradient 资源。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/res/drawable" <<'PYPURPLE'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/res/drawable" <<'PYPURPLE'
 import re, sys, pathlib
 d = pathlib.Path(sys.argv[1])
 gradient = """<gradient
@@ -2058,7 +2082,7 @@ while IFS= read -r -d '' ICON_FILE; do
 done < <(find "$RELEASE_RES" -type f \( -path '*/mipmap-*/ic_launcher.webp' -o -path '*/mipmap-*/ic_launcher_round.webp' -o -path '*/mipmap-*/ic_launcher.png' -o -path '*/mipmap-*/ic_launcher_round.png' \) -print0)
 
 # 3) 背景色：默认 #00000000 全透明
-python3 - "$RELEASE_RES/values/colors.xml" <<'PYICONBG'
+apply_block "$RELEASE_RES/values/colors.xml" <<'PYICONBG'
 from pathlib import Path
 import os, re, sys
 p = Path(sys.argv[1])
@@ -2088,7 +2112,7 @@ fi
 # ---
 # 经典 UI：菜单项内容整体右移（左侧内边距 16dp -> 24dp），配合收窄后的背景。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MenuItem.kt" <<'PYMENUPAD'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MenuItem.kt" <<'PYMENUPAD'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -2108,7 +2132,7 @@ PYMENUPAD
 # ---
 # 经典 UI：移除"保存到收藏集"菜单项（showSaveToCollection 恒 false）
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuDialogFragment.kt" <<'PYNOSAVE'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuDialogFragment.kt" <<'PYNOSAVE'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -2126,7 +2150,7 @@ PYNOSAVE
 # ---
 # 经典 UI：菜单项背景改为直角矩形（去掉 MaterialTheme.shapes.extraSmall 圆角）
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MenuItem.kt" <<'PYSHARP'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MenuItem.kt" <<'PYSHARP'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -2151,7 +2175,7 @@ PYSHARP
 # ---
 # 经典 UI：菜单整体顶部圆角改为直角（extraLarge 圆角 -> 0dp），呈长方形
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuDialogFragment.kt" <<'PYSHAPE'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuDialogFragment.kt" <<'PYSHAPE'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -2179,7 +2203,7 @@ PYSHAPE
 # ---
 # 经典 UI：顶部导航按钮行去掉附加间距，把四个按钮的空间还给内容
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MenuNavigation.kt" <<'PYNAVGAP'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MenuNavigation.kt" <<'PYNAVGAP'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -2204,7 +2228,7 @@ PYNAVGAP
 # ---
 # 经典 UI：顶部导航按钮固定 64dp、间距 6dp，靠左紧凑，不再均分铺满贴右
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MenuNavigation.kt" <<'PYNAVFIT'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MenuNavigation.kt" <<'PYNAVFIT'
 import re, sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -2226,7 +2250,7 @@ PYNAVFIT
 # ---
 # 经典 UI：ETP 面板未拦截跟踪器时，整个状态胶囊（盾牌图标+文字）都不渲染
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/trackingprotection/TrackersBlockedCard.kt" <<'PYETPPILL'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/trackingprotection/TrackersBlockedCard.kt" <<'PYETPPILL'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -2254,7 +2278,7 @@ PYETPPILL
 # ---
 # 经典 UI：去除标签页概览底部的"您已受保护"卡片（不挂载 TrackersBlockedFeature）
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/ui/TabManagementFragment.kt" <<'PYETPTRAY'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/ui/TabManagementFragment.kt" <<'PYETPTRAY'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -2276,7 +2300,7 @@ PYETPTRAY
 # 官方由 Taskcluster secure 文件注入 .wallpaper_url；开源构建缺该文件，
 # 且 mach gradle 的 rootDir 不确定，改用直接改写 app/build.gradle。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/build.gradle" <<'PYWALL'
+apply_block "$ROOT/mobile/android/fenix/app/build.gradle" <<'PYWALL'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -2300,7 +2324,7 @@ PYWALL
 # ---
 # 经典 UI 主页：快捷方式整体下移，避开壁纸顶部亮区在毛玻璃圆底上的反光
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/ui/Homepage.kt" <<'PYTSDOWN'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/ui/Homepage.kt" <<'PYTSDOWN'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -2330,7 +2354,7 @@ PYTSDOWN
 # 只剩「普通标签 / 标签组 / 同步标签」三个，自然三等分。
 # 同时把选中位置索引整体前移一位，保证下划线指示器仍对齐。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/ui/banner/TabsTrayBanner.kt" <<'PYTABSTRAY'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/ui/banner/TabsTrayBanner.kt" <<'PYTABSTRAY'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -2383,7 +2407,7 @@ PYTABSTRAY
 # ---
 # 经典 UI：扩展行右侧下拉箭头右内缩（视觉上与「未启用」的「用」字对齐）。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/ExtensionsMenuItem.kt" <<'PYCHEVPAD'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/ExtensionsMenuItem.kt" <<'PYCHEVPAD'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 if not p.exists():
@@ -2404,7 +2428,7 @@ PYCHEVPAD
 # ---
 # 经典 UI：下载完成不再点亮工具栏菜单按钮的蓝点。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/appstate/AppStoreReducer.kt" <<'PYDLDOT'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/appstate/AppStoreReducer.kt" <<'PYDLDOT'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 if not p.exists():
@@ -2539,7 +2563,7 @@ class ShortcutDragState(private val columns: Int) {
 }
 KOTLIN_DRAG_STATE
 
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/topsites/ui/Shortcuts.kt" <<'PYSHORTCUTDRAG'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/topsites/ui/Shortcuts.kt" <<'PYSHORTCUTDRAG'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -2736,7 +2760,7 @@ p.write_text(t, encoding="utf-8")
 print("经典 UI：快捷方式拖动排序已加入")
 PYSHORTCUTDRAG
 
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/topsites/TopSites.kt" <<'PYDISMISSMENU'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/topsites/TopSites.kt" <<'PYDISMISSMENU'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -2841,7 +2865,7 @@ object DownloadBlankTabGuard {
 }
 KOTLIN_BLANKTAB
 
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/browser/BaseBrowserFragment.kt" <<'PYBLANKTAB'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/browser/BaseBrowserFragment.kt" <<'PYBLANKTAB'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -2872,7 +2896,7 @@ PYBLANKTAB
 # ---
 # 经典 UI：三点菜单里的扩展项——名字过长时换行并按显示宽度截断（不出省略号），且不显示角标数字。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MenuItem.kt" <<'PYMENUEXT'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/compose/MenuItem.kt" <<'PYMENUEXT'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -2937,7 +2961,7 @@ PYMENUEXT
 # 这里加一条：AC 侧开放 openDownloadsPageIntent，fenix 侧指向 HomeActivity + extra，
 # HomeActivity 收到 extra 直接导航到 downloadsFragment。
 # ---
-python3 - "$ROOT" <<'PYDLNOTIFY'
+apply_block "$ROOT" <<'PYDLNOTIFY'
 import pathlib, sys
 root = pathlib.Path(sys.argv[1])
 ac = root / "mobile/android/android-components/components/feature/downloads/src/main/java/mozilla/components/feature/downloads"
@@ -3095,7 +3119,7 @@ PYDLNOTIFY
 # ---
 # 经典 UI：标签预览（网格卡片 / 列表）的标题超长时直接裁掉，不显示省略号。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/ui/tabitems" <<'PYTABELLIPSIS'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/ui/tabitems" <<'PYTABELLIPSIS'
 import pathlib, sys
 d = pathlib.Path(sys.argv[1])
 
@@ -3160,7 +3184,7 @@ PYTABELLIPSIS
 # 经典 UI：网格标签卡片的标题按显示宽度截断（中文算 2、英文算 1），
 # 不用像素级裁切，避免把书名号之类成对符号切一半、末尾留半截字符。
 # ---
-python3 - "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/ui/tabitems/TabGridTabItem.kt" <<'PYTABTITLE'
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/tabstray/ui/tabitems/TabGridTabItem.kt" <<'PYTABTITLE'
 import pathlib, sys
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
