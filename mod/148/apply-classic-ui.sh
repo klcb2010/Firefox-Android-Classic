@@ -807,12 +807,15 @@ if not m:
     raise SystemExit(0)
 
 indent = m.group(1)
+# 161 里这个变量是可空的（bottomSheet?.），162 里是非空 View（bottomSheet.）；
+# 用 ?. 打非空类型会被 fenix 的 warningsAsErrors 判成 error，所以按匹配行决定要不要 ?。
+safe_call = "?" if "bottomSheet?" in m.group(0) else ""
 accessor = "args.accessPoint" if p.name == "MenuFragment.kt" else "args.accesspoint"
 lines = [
     m.group(0),
     "",
     indent + "// 经典 UI：窄卡片贴右显示。主页贴满右边缘，网页保留 12dp 边距。",
-    indent + "bottomSheet?.let { sheet ->",
+    indent + "bottomSheet" + safe_call + ".let { sheet ->",
     indent + "    sheet.post {",
     indent + "        val parentWidth = (sheet.parent as? View)?.width ?: 0",
     indent + "        if (parentWidth > 0 && sheet.width > 0) {",
