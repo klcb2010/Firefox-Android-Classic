@@ -80,6 +80,34 @@ expandedOffset = (when (args.accessPoint) { MenuAccessPoint.Home -> 56; else -> 
 - 下拉箭头水平位置：`NumberedChevronBadge()` 的 `.padding(end = 16.dp)`（原 2dp）。实测 104 上箭头右缘 1139、「未启用」右缘 1101，差 38px≈14dp，2→16dp 后正好落在「用」字位置，视觉最舒服
 - 下载完成的蓝点：`AppStoreReducer.reduce()` 里 `DownloadCompleted` 分支原来会 `supportedMenuNotifications + SupportedMenuNotifications.Downloads`，工具栏菜单按钮的 `highlighted` 就是 `supportedMenuNotifications.isNotEmpty()`，所以下载完成立刻点亮、进下载列表/重启才熄灭。改成 `supportedMenuNotifications = state.supportedMenuNotifications`（不追加）即可，snackbar 不受影响；扩展更新的 `ExtensionUpdate` 通知是另一条链路，保留
 
+### 3.1 162 起：菜单渲染搬到了 Android Components
+
+162 把菜单体系整体重构，`components/menu/compose/MainMenu.kt`、`MenuDialogFragment.kt`、`store/MenuState.kt`、`ExtensionsMenuItem.kt`、`LibraryMenuItem.kt`、`MenuNavigation.kt`、`MoreSettingsSubmenu.kt`、`header/MozillaAccountMenuItem.kt` **全部删除**。现在：
+
+- **内容**（有哪些项、怎么分组）：`components/menu/configuration/{Browser,Home,CustomTab}MenuConfiguration.kt`，枚举是 `FenixMenuItem`
+- **渲染**（布局、分隔线、形状）：AC 的 `mozilla.components.compose.menu.ui.Menu`，具体文件 `MenuListItemGroup.kt`（列表分组）、`MenuListItem.kt`（列表项）、`MenuGridContainer.kt`（宫格分组）、`MenuListItemCommon.kt`（徽标等）
+- fenix 自己的 `compose/MenuItem.kt` 不再参与主菜单渲染——161 里写在它里面的「去亮块 + drawLine 底线」在 162 上是死代码
+
+所以 148 的菜单观感要在 AC 侧复刻（白名单已放开这 4 个文件）：
+
+| 148 的效果 | 162 的位置 |
+|---|---|
+| 分组直角、条目零间距 | `MenuListItemGroup.kt`：去掉 `clip(extraLarge)`、`spacedBy(0.dp)` |
+| 条目无亮块 + 底部 1px 细线 | `MenuListItem.kt`：`background(surfaceBright)` → `drawBehind { drawLine(outlineVariant) }` |
+| 宫格分组直角 + 底部细线 | `MenuGridContainer.kt`：`applyGridGroupStyle` 去掉 `clip`、加底线 |
+| 行尾徽标去胶囊背景 | `MenuListItemCommon.kt` 的 `MenuListItemBadge`：删 `clip` + `background` |
+| 库分组单列、页面控制保持 4 格 | `*MenuConfiguration.kt` 里只把 `LIBRARY_GROUP_ID` 那段 `presentationMode` 改 `Row`；页面控制（Back/Forward/Share/Refresh）**必须留在 Grid** |
+| 扩展行不显示扩展名/数量、扩展项截断 | `addons/ExtensionsMenuItemProvider.kt`：`title`、`summary` 里的 label 过 `fitClassicMenuLabel()`；`actionButtonText = null`；`badge = null` |
+
+**坑（都在 162 上踩过，编译期报错）**：
+
+1. 补丁作用域变了：161 里 `ViewCompat.getRootWindowInsets(it)` 所在位置有 `it`，162 的 `expandedOffset` 换到没有 `it` 的作用域 → 改 `requireView()`
+2. `private const val` 只能放顶层。插在 class 内部会报 `Const 'val' is only allowed on top level`；文件级扩展属性（如 `ExtensionsStatus.summary`）访问不到 class 内私有函数，辅助函数必须放顶层
+3. 162 的 `bottomSheet` 是非空 `View`，`bottomSheet?.let` 在 fenix 的 warningsAsErrors 下直接算 error → 按匹配行是否含 `?` 决定写 `?.let` 还是 `.let`
+4. `drawBehind { }` 的 lambda 不是 `@Composable` 上下文，`MaterialTheme.colorScheme` 要提前在 Composable 里取成局部变量
+5. 用 `replace(锚点, 新内容)` 插代码时**必须把锚点本身拼回去**（例如 `class XXX(` 那行），否则声明行被吃掉，后面全是语法错误
+6. 宫格改单列别用无差别 `sed`：162 里 `presentationMode = Grid` 有两处，页面控制那组必须保持 Grid
+
 ### 4. 标签页管理顶栏
 
 161 的顶栏是 Material3 `PrimaryTabRow`，子项自动均分整宽，默认四个 Tab：私密标签页 / 普通标签 / 标签组 / 同步标签。
