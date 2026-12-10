@@ -3352,7 +3352,8 @@ count_old = "            actionButtonText = actions.size.takeIf { it > 0 }?.let 
 count_new = "            // 经典 UI：不显示已安装扩展数量。\n            actionButtonText = null,\n"
 
 pairs = [
-    (helper_anchor, helper),
+    # 注意要保留原锚点，否则 class 声明行会被吃掉，后面全是语法错误。
+    (helper_anchor, helper + helper_anchor),
     (title_old, title_new),
     (badge_old, badge_new),
     (summary_old, summary_new),
