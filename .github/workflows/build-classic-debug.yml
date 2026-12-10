@@ -38,9 +38,8 @@ jobs:
       SOURCE_REF: ${{ inputs.source_ref || '' }}
       CLASSIC_REF: ${{ inputs.classic_ref || 'FIREFOX_148_0_2_RELEASE' }}
       VERSION_NAME: ${{ inputs.version_name || '' }}
-      # 上游主线锁定：162 把菜单整体重构（MainMenu / MenuDialogFragment / store MenuState 全部搬家），
-      # mod/148 的菜单类补丁还在适配，先把自动跟踪限制在 161 线。改空字符串即恢复「跟最新」。
-      UPSTREAM_MAJOR: '161'
+      # 上游主线锁定：留空 = 自动跟最新正式版；填 '161' 之类可临时锁在某条线上。
+      UPSTREAM_MAJOR: ''
     timeout-minutes: 90
     steps:
       - name: Checkout mod repository
