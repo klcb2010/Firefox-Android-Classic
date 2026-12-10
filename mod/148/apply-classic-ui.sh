@@ -3300,9 +3300,12 @@ t = p.read_text(encoding="utf-8")
 if "fitClassicMenuLabel" in t:
     print("经典 UI：162 扩展项已处理，跳过")
     raise SystemExit(0)
-helper_anchor = "    private fun WebExtensionMenuAction.toMenuItem(\n"
-helper = '''// 经典 UI：扩展名按显示宽度截断（中文算 2、英文算 1），并去掉扩展自带的状态尾巴（"xxx: "、"(0)"）。
 
+# 辅助函数放在文件顶层（class 外）：扩展项的 title、扩展行 summary 两处都要用，
+# summary 是文件级的扩展属性，访问不到 class 内的私有函数。
+helper_anchor = "class ExtensionsMenuItemProvider(\n"
+helper = '''// 经典 UI：扩展名按显示宽度截断（中文算 2、英文算 1），并去掉扩展自带的状态尾巴（"xxx: "、"(0)"）。
+private const val CLASSIC_MENU_LABEL_WIDTH = 24
 
 private fun String.fitClassicMenuLabel(): String {
     val name =
@@ -3315,7 +3318,7 @@ private fun String.fitClassicMenuLabel(): String {
     val out = StringBuilder()
     for (ch in name) {
         val w = if (ch.code > 0x7F) 2 else 1
-        if (width + w > 24) break
+        if (width + w > CLASSIC_MENU_LABEL_WIDTH) break
         width += w
         out.append(ch)
     }
@@ -3328,14 +3331,33 @@ private fun String.fitClassicMenuLabel(): String {
 '''
 title_old = "            title = MenuItemTitle(Text.String(label)),\n"
 title_new = "            title = MenuItemTitle(Text.String(label.fitClassicMenuLabel())),\n"
-badge_old = "            badge = badgeText?.takeUnless { it.isBlank() }?.let { MenuItemBadge(text = Text.String(it)) },\n"
+badge_old = (
+    "            badge = badgeText?.takeUnless { it.isBlank() }?.let { MenuItemBadge(text = Text.String(it)) },\n"
+)
 badge_new = "            // 经典 UI：不显示扩展角标数字（uBlock / 暴力猴的命中计数等）。\n            badge = null,\n"
-counts = (t.count(title_old), t.count(badge_old), t.count(helper_anchor))
-if counts != (1, 1, 1):
-    print("::warning::162 扩展项：锚点匹配 title=%d badge=%d helper=%d，跳过" % counts)
+summary_old = (
+    "            actions.isNotEmpty() -> MenuItemSummary(text = Text.String(actions.joinToString { it.label }))\n"
+)
+summary_new = (
+    "            // 经典 UI：扩展行只显示扩展名，去掉扩展自带的状态尾巴。\n"
+    "            actions.isNotEmpty() -> MenuItemSummary(text = Text.String(actions.joinToString { it.label.fitClassicMenuLabel() }))\n"
+)
+count_old = "            actionButtonText = actions.size.takeIf { it > 0 }?.let { Text.String(it.toString()) },\n"
+count_new = "            // 经典 UI：不显示已安装扩展数量。\n            actionButtonText = null,\n"
+
+pairs = [
+    (helper_anchor, helper),
+    (title_old, title_new),
+    (badge_old, badge_new),
+    (summary_old, summary_new),
+    (count_old, count_new),
+]
+bad = [(old.strip()[:44], t.count(old)) for old, _ in pairs if t.count(old) != 1]
+if bad:
+    print("::warning::162 扩展项：锚点匹配异常 %s，跳过" % bad)
     raise SystemExit(0)
-t = t.replace(helper_anchor, helper + helper_anchor, 1)
-t = t.replace(title_old, title_new, 1).replace(badge_old, badge_new, 1)
+for old, new in pairs:
+    t = t.replace(old, new, 1)
 p.write_text(t, encoding="utf-8")
-print("经典 UI：162 扩展项名称截断 + 隐藏角标已加入")
+print("经典 UI：162 扩展项已处理（名称截断 / 去角标 / 去扩展行状态与数量）")
 PYEXT162
