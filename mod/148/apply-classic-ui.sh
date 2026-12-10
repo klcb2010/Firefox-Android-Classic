@@ -3240,55 +3240,53 @@ PYTABTITLE
 # 162 把菜单内容集中到 components/menu/configuration/BrowserMenuConfiguration.kt。
 # ---
 apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/configuration/BrowserMenuConfiguration.kt" <<'PYMENUCONF162'
-import sys, pathlib
+import sys, pathlib, re
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
-if "经典 UI：菜单分组改为单行" in t:
-    print("经典 UI：162 菜单分组已处理，跳过")
-    raise SystemExit(0)
 
-n_grid = 0
-for indent in ("                ", "                    "):
-    old = indent + "presentationMode = Grid,\n"
-    n_grid += t.count(old)
-if n_grid == 0:
-    print("::warning::162 菜单：未找到 Grid 分组，跳过")
-    raise SystemExit(0)
-for indent in ("                ", "                    "):
-    old = indent + "presentationMode = Grid,\n"
-    t = t.replace(old, indent + "presentationMode = Row, // 经典 UI：菜单分组改为单行\n")
-print("经典 UI：162 菜单分组改为单行（%d 处）" % n_grid)
-
-old_more = '''                            More(
-                                listOf(
-                                    Translate,
-                                    SummarizePage,
-                                    MoveToNormalTabs,
-                                    ReportBrokenSite,
-                                    Shortcut,
-                                    AddToHomeScreen,
-                                    TabGroup,
-                                    SaveToCollection,
-                                    OpenInApp,
-                                    SaveAsPdf,
-                                    Print,
-                                )
-                            ),'''
-new_more = '''                            // 经典 UI：More 子菜单只保留功能性条目。
-                            More(
-                                listOf(
-                                    MoveToNormalTabs,
-                                    Shortcut,
-                                    TabGroup,
-                                )
-                            ),'''
-if t.count(old_more) == 1:
-    t = t.replace(old_more, new_more, 1)
-    print("经典 UI：162 More 子菜单已精简")
+# 1) 宫格分组 → 单行列表（字段名按内容匹配，不依赖缩进与逗号）
+if "presentationMode = Grid" in t:
+    n = t.count("presentationMode = Grid")
+    t = t.replace("presentationMode = Grid", "presentationMode = Row")
+    print("经典 UI：162 菜单分组改为单行（%d 处）" % n)
 else:
-    print("::warning::162 菜单：More 子菜单锚点匹配 %d 次，未精简" % t.count(old_more))
+    print("经典 UI：162 菜单无宫格分组，跳过")
+
+# 2) More 子菜单精简：只在 More( ... ) 块内按条目名删行
+drop = {"Translate", "SummarizePage", "ReportBrokenSite", "AddToHomeScreen",
+        "SaveToCollection", "OpenInApp", "SaveAsPdf", "Print"}
+lines = t.split("\n")
+start = None
+for i, line in enumerate(lines):
+    if re.search(r"\bMore\s*\(", line):
+        start = i
+        break
+if start is None:
+    print("::warning::162 菜单：未找到 More 块，跳过精简")
+else:
+    depth = 0
+    end = None
+    for i in range(start, len(lines)):
+        depth += lines[i].count("(") - lines[i].count(")")
+        if i > start and depth <= 0:
+            end = i
+            break
+    if end is None:
+        print("::warning::162 菜单：More 块边界未识别，跳过精简")
+    else:
+        kept = []
+        removed = 0
+        for line in lines[start:end + 1]:
+            if line.strip().rstrip(",") in drop:
+                removed += 1
+                continue
+            kept.append(line)
+        lines[start:end + 1] = kept
+        t = "\n".join(lines)
+        print("经典 UI：162 More 子菜单精简 %d 项" % removed)
 
 p.write_text(t, encoding="utf-8")
+
 PYMENUCONF162
 
 # ---
