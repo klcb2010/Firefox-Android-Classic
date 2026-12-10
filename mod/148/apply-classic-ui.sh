@@ -785,7 +785,7 @@ for CLASSIC_MENU_FILE in \
   "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuDialogFragment.kt"
 do
 apply_block "$CLASSIC_MENU_FILE" <<'PYRIGHT'
-import sys, pathlib
+import sys, pathlib, re
 p = pathlib.Path(sys.argv[1])
 if not p.exists():
     print("跳过（文件不存在）：%s" % p.name)
@@ -794,38 +794,47 @@ t = p.read_text(encoding="utf-8")
 if "经典 UI：窄卡片贴右" in t:
     print("经典 UI：%s 已贴右，跳过" % p.name)
     raise SystemExit(0)
-anchor = "                    bottomSheet?.setBackgroundResource(R.drawable.bottom_sheet_with_top_rounded_corners)"
-accessor = "args.accessPoint" if p.name == "MenuFragment.kt" else "args.accesspoint"
-addition = anchor + """
 
-                    // 经典 UI：窄卡片贴右显示。主页贴满右边缘，网页保留 12dp 边距。
-                    bottomSheet?.let { sheet ->
-                        sheet.post {
-                            val parentWidth = (sheet.parent as? View)?.width ?: 0
-                            if (parentWidth > 0 && sheet.width > 0) {
-                                val classicEdgeDp =
-                                    if (""" + accessor + """ == MenuAccessPoint.Browser) 12 else 0
-                                val edgeMargin =
-                                    (classicEdgeDp * sheet.resources.displayMetrics.density).toInt()
-                                sheet.translationX =
-                                    (parentWidth - sheet.width - edgeMargin).toFloat()
-                                if (""" + accessor + """ == MenuAccessPoint.Browser) {
-                                    // 经典 UI：网页菜单右侧再内缩 28dp，避免行尾按钮贴边被裁。
-                                    val classicPad =
-                                        (28 * sheet.resources.displayMetrics.density).toInt()
-                                    sheet.setPadding(
-                                        sheet.paddingLeft,
-                                        sheet.paddingTop,
-                                        sheet.paddingRight + classicPad,
-                                        sheet.paddingBottom,
-                                    )
-                                }
-                            }
-                        }
-                    }"""
-if t.count(anchor) != 1:
-    print("::warning::" + ("%s：贴右锚点匹配 %d 次" % (p.name, t.count(anchor))) + "；跳过该补丁"); raise SystemExit(0)
-p.write_text(t.replace(anchor, addition, 1), encoding="utf-8")
+# 161 里这行是 bottomSheet?.setBackgroundResource(...)，162 是 bottomSheet.setBackgroundResource(...)，
+# 缩进也不同（20 / 8 空格），所以按正则取匹配行与它的缩进，再拼代码。
+pattern = re.compile(
+    r"^([ \t]*)bottomSheet\??\.setBackgroundResource\(R\.drawable\.bottom_sheet_with_top_rounded_corners\)$",
+    re.M,
+)
+m = pattern.search(t)
+if not m:
+    print("::warning::" + ("%s：贴右锚点未命中" % p.name) + "；跳过该补丁")
+    raise SystemExit(0)
+
+indent = m.group(1)
+accessor = "args.accessPoint" if p.name == "MenuFragment.kt" else "args.accesspoint"
+lines = [
+    m.group(0),
+    "",
+    indent + "// 经典 UI：窄卡片贴右显示。主页贴满右边缘，网页保留 12dp 边距。",
+    indent + "bottomSheet?.let { sheet ->",
+    indent + "    sheet.post {",
+    indent + "        val parentWidth = (sheet.parent as? View)?.width ?: 0",
+    indent + "        if (parentWidth > 0 && sheet.width > 0) {",
+    indent + "            val classicEdgeDp = if (" + accessor + " == MenuAccessPoint.Browser) 12 else 0",
+    indent + "            val edgeMargin = (classicEdgeDp * sheet.resources.displayMetrics.density).toInt()",
+    indent + "            sheet.translationX = (parentWidth - sheet.width - edgeMargin).toFloat()",
+    indent + "            if (" + accessor + " == MenuAccessPoint.Browser) {",
+    indent + "                // 经典 UI：网页菜单右侧再内缩 28dp，避免行尾按钮贴边被裁。",
+    indent + "                val classicPad = (28 * sheet.resources.displayMetrics.density).toInt()",
+    indent + "                sheet.setPadding(",
+    indent + "                    sheet.paddingLeft,",
+    indent + "                    sheet.paddingTop,",
+    indent + "                    sheet.paddingRight + classicPad,",
+    indent + "                    sheet.paddingBottom,",
+    indent + "                )",
+    indent + "            }",
+    indent + "        }",
+    indent + "    }",
+    indent + "}",
+]
+t = t[: m.start()] + "\n".join(lines) + t[m.end() :]
+p.write_text(t, encoding="utf-8")
 print("经典 UI：%s 已贴右" % p.name)
 PYRIGHT
 done
@@ -1378,7 +1387,7 @@ for name in ["MenuFragment.kt", "MenuDialogFragment.kt"]:
         "                    MenuAccessPoint.Home -> 56\n"
         "                    else -> 64\n"
         "                } * resources.displayMetrics.density).toInt() +\n"
-        "                (androidx.core.view.ViewCompat.getRootWindowInsets(it)\n"
+        "                (androidx.core.view.ViewCompat.getRootWindowInsets(requireView())\n"
         "                    ?.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())?.top ?: 0)"
     )
     if old in t:
@@ -3222,3 +3231,110 @@ t = t.replace(head_old, head_new, 1).replace(text_old, text_new, 1)
 p.write_text(t, encoding="utf-8")
 print("经典 UI：标签标题按字数截断已加入")
 PYTABTITLE
+
+# ---
+# 经典 UI（162+ 新菜单体系）：菜单分组不再用宫格，More 子菜单只留功能性条目。
+# 162 把菜单内容集中到 components/menu/configuration/BrowserMenuConfiguration.kt。
+# ---
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/configuration/BrowserMenuConfiguration.kt" <<'PYMENUCONF162'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+if "经典 UI：菜单分组改为单行" in t:
+    print("经典 UI：162 菜单分组已处理，跳过")
+    raise SystemExit(0)
+
+n_grid = 0
+for indent in ("                ", "                    "):
+    old = indent + "presentationMode = Grid,\n"
+    n_grid += t.count(old)
+if n_grid == 0:
+    print("::warning::162 菜单：未找到 Grid 分组，跳过")
+    raise SystemExit(0)
+for indent in ("                ", "                    "):
+    old = indent + "presentationMode = Grid,\n"
+    t = t.replace(old, indent + "presentationMode = Row, // 经典 UI：菜单分组改为单行\n")
+print("经典 UI：162 菜单分组改为单行（%d 处）" % n_grid)
+
+old_more = '''                            More(
+                                listOf(
+                                    Translate,
+                                    SummarizePage,
+                                    MoveToNormalTabs,
+                                    ReportBrokenSite,
+                                    Shortcut,
+                                    AddToHomeScreen,
+                                    TabGroup,
+                                    SaveToCollection,
+                                    OpenInApp,
+                                    SaveAsPdf,
+                                    Print,
+                                )
+                            ),'''
+new_more = '''                            // 经典 UI：More 子菜单只保留功能性条目。
+                            More(
+                                listOf(
+                                    MoveToNormalTabs,
+                                    Shortcut,
+                                    TabGroup,
+                                )
+                            ),'''
+if t.count(old_more) == 1:
+    t = t.replace(old_more, new_more, 1)
+    print("经典 UI：162 More 子菜单已精简")
+else:
+    print("::warning::162 菜单：More 子菜单锚点匹配 %d 次，未精简" % t.count(old_more))
+
+p.write_text(t, encoding="utf-8")
+PYMENUCONF162
+
+# ---
+# 经典 UI（162+）：扩展项名称截断、不显示角标数字。
+# 162 的扩展项走 addons/ExtensionsMenuItemProvider.kt 的 StandardMenuItem。
+# ---
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/addons/ExtensionsMenuItemProvider.kt" <<'PYEXT162'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+if "fitClassicMenuLabel" in t:
+    print("经典 UI：162 扩展项已处理，跳过")
+    raise SystemExit(0)
+helper_anchor = "    private fun WebExtensionMenuAction.toMenuItem(\n"
+helper = '''// 经典 UI：扩展名按显示宽度截断（中文算 2、英文算 1），并去掉扩展自带的状态尾巴（"xxx: "、"(0)"）。
+private const val CLASSIC_MENU_LABEL_WIDTH = 24
+
+private fun String.fitClassicMenuLabel(): String {
+    val name =
+        substringBefore(':')
+            .substringBefore('：')
+            .replace(Regex("""\\s*\\(\\d+\\)\\s*$"""), "")
+            .trimEnd()
+            .ifEmpty { this }
+    var width = 0
+    val out = StringBuilder()
+    for (ch in name) {
+        val w = if (ch.code > 0x7F) 2 else 1
+        if (width + w > CLASSIC_MENU_LABEL_WIDTH) break
+        width += w
+        out.append(ch)
+    }
+    val cut = out.toString().trimEnd()
+    if (cut.length == name.length) return cut
+    val space = cut.lastIndexOf(' ')
+    return if (space > 0) cut.substring(0, space).trimEnd() else cut
+}
+
+'''
+title_old = "            title = MenuItemTitle(Text.String(label)),\n"
+title_new = "            title = MenuItemTitle(Text.String(label.fitClassicMenuLabel())),\n"
+badge_old = "            badge = badgeText?.takeUnless { it.isBlank() }?.let { MenuItemBadge(text = Text.String(it)) },\n"
+badge_new = "            // 经典 UI：不显示扩展角标数字（uBlock / 暴力猴的命中计数等）。\n            badge = null,\n"
+counts = (t.count(title_old), t.count(badge_old), t.count(helper_anchor))
+if counts != (1, 1, 1):
+    print("::warning::162 扩展项：锚点匹配 title=%d badge=%d helper=%d，跳过" % counts)
+    raise SystemExit(0)
+t = t.replace(helper_anchor, helper + helper_anchor, 1)
+t = t.replace(title_old, title_new, 1).replace(badge_old, badge_new, 1)
+p.write_text(t, encoding="utf-8")
+print("经典 UI：162 扩展项名称截断 + 隐藏角标已加入")
+PYEXT162
