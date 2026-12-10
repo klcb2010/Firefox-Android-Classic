@@ -3244,13 +3244,19 @@ import sys, pathlib, re
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
 
-# 1) 宫格分组 → 单行列表（字段名按内容匹配，不依赖缩进与逗号）
-if "presentationMode = Grid" in t:
-    n = t.count("presentationMode = Grid")
-    t = t.replace("presentationMode = Grid", "presentationMode = Row")
-    print("经典 UI：162 菜单分组改为单行（%d 处）" % n)
+# 1) 只把「库」分组从宫格改成单行；顶部页面控制（后退/前进/分享/刷新）在 148 里就是
+#    一排 4 个图标，必须保持 Grid，不能一起改成单行。
+lib_old = """                MenuSectionConfiguration(
+                    id = LIBRARY_GROUP_ID,
+                    presentationMode = Grid,"""
+lib_new = """                MenuSectionConfiguration(
+                    id = LIBRARY_GROUP_ID,
+                    presentationMode = Row,"""
+if lib_old in t:
+    t = t.replace(lib_old, lib_new, 1)
+    print("经典 UI：162 库分组改为单行")
 else:
-    print("经典 UI：162 菜单无宫格分组，跳过")
+    print("经典 UI：162 库分组已是单行或结构变化，跳过")
 
 # 2) More 子菜单精简：只在 More( ... ) 块内按条目名删行
 drop = {"Translate", "SummarizePage", "ReportBrokenSite", "AddToHomeScreen",
@@ -3361,3 +3367,70 @@ for old, new in pairs:
 p.write_text(t, encoding="utf-8")
 print("经典 UI：162 扩展项已处理（名称截断 / 去角标 / 去扩展行状态与数量）")
 PYEXT162
+
+# ---
+# 经典 UI（162+）：AC 的 compose-menu 现在是菜单渲染引擎，148 的「统一背景 + 条目间细线 + 直角 + 零间距」
+# 要在 AC 侧复刻（fenix 的 MenuItem.kt 已不再参与主菜单渲染）。
+# ---
+apply_block "$ROOT/mobile/android/android-components/components/compose/menu/src/main/java/mozilla/components/compose/menu/ui/MenuListItemGroup.kt" <<'PYACLISTGROUP'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+if "经典 UI：菜单分组直角" in t:
+    print("经典 UI：AC 菜单分组已处理，跳过")
+    raise SystemExit(0)
+old = """        modifier = modifier.clip(shape = MaterialTheme.shapes.extraLarge).menuListGroupSemantics(items.size),
+        verticalArrangement = Arrangement.spacedBy(AcornTheme.layout.space.static25),"""
+new = """        // 经典 UI：菜单分组直角、条目之间零间距（分隔线由条目自己画）。
+        modifier = modifier.menuListGroupSemantics(items.size),
+        verticalArrangement = Arrangement.spacedBy(0.dp),"""
+if t.count(old) != 1:
+    print("::warning::AC 菜单分组：锚点匹配 %d 次，跳过" % t.count(old))
+    raise SystemExit(0)
+t = t.replace(old, new, 1)
+if "import androidx.compose.ui.unit.dp\n" not in t:
+    anchor = "import androidx.compose.ui.Modifier\n"
+    if anchor in t:
+        t = t.replace(anchor, anchor + "import androidx.compose.ui.unit.dp\n", 1)
+p.write_text(t, encoding="utf-8")
+print("经典 UI：AC 菜单分组直角 + 零间距已加入")
+PYACLISTGROUP
+
+apply_block "$ROOT/mobile/android/android-components/components/compose/menu/src/main/java/mozilla/components/compose/menu/ui/MenuListItem.kt" <<'PYACLISTITEM'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+if "经典 UI：148 风格条目分隔线" in t:
+    print("经典 UI：AC 菜单条目分隔线已存在，跳过")
+    raise SystemExit(0)
+old = "        modifier = modifier.background(MaterialTheme.colorScheme.surfaceBright).height(IntrinsicSize.Min),\n"
+new = """        // 经典 UI：去掉每个条目的亮色卡片背景，改成透明 + 底部细线（148 风格条目分隔线）。
+        modifier =
+            modifier
+                .drawBehind {
+                    val strokeWidth = 1.dp.toPx()
+                    drawLine(
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                        start = Offset(0f, size.height - strokeWidth / 2f),
+                        end = Offset(size.width, size.height - strokeWidth / 2f),
+                        strokeWidth = strokeWidth,
+                    )
+                }
+                .height(IntrinsicSize.Min),
+"""
+if t.count(old) != 1:
+    print("::warning::AC 菜单条目：背景锚点匹配 %d 次，跳过" % t.count(old))
+    raise SystemExit(0)
+t = t.replace(old, new, 1)
+for imp in (
+    "import androidx.compose.ui.draw.drawBehind\n",
+    "import androidx.compose.ui.geometry.Offset\n",
+    "import androidx.compose.ui.unit.dp\n",
+):
+    if imp not in t:
+        anchor = "import androidx.compose.ui.Modifier\n"
+        if anchor in t:
+            t = t.replace(anchor, anchor + imp, 1)
+p.write_text(t, encoding="utf-8")
+print("经典 UI：AC 菜单条目分隔线已加入")
+PYACLISTITEM
