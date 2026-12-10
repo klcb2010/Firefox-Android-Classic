@@ -3301,7 +3301,7 @@ if "fitClassicMenuLabel" in t:
     raise SystemExit(0)
 helper_anchor = "    private fun WebExtensionMenuAction.toMenuItem(\n"
 helper = '''// 经典 UI：扩展名按显示宽度截断（中文算 2、英文算 1），并去掉扩展自带的状态尾巴（"xxx: "、"(0)"）。
-private const val CLASSIC_MENU_LABEL_WIDTH = 24
+
 
 private fun String.fitClassicMenuLabel(): String {
     val name =
@@ -3314,7 +3314,7 @@ private fun String.fitClassicMenuLabel(): String {
     val out = StringBuilder()
     for (ch in name) {
         val w = if (ch.code > 0x7F) 2 else 1
-        if (width + w > CLASSIC_MENU_LABEL_WIDTH) break
+        if (width + w > 24) break
         width += w
         out.append(ch)
     }
