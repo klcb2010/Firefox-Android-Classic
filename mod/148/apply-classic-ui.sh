@@ -3403,21 +3403,28 @@ t = p.read_text(encoding="utf-8")
 if "经典 UI：148 风格条目分隔线" in t:
     print("经典 UI：AC 菜单条目分隔线已存在，跳过")
     raise SystemExit(0)
-old = "        modifier = modifier.background(MaterialTheme.colorScheme.surfaceBright).height(IntrinsicSize.Min),\n"
-new = """        // 经典 UI：去掉每个条目的亮色卡片背景，改成透明 + 底部细线（148 风格条目分隔线）。
+old = """    Row(
+        modifier = modifier.background(MaterialTheme.colorScheme.surfaceBright).height(IntrinsicSize.Min),
+        verticalAlignment = CenterVertically,
+    ) {"""
+new = """    // 经典 UI：去掉条目的亮色卡片背景，改成透明 + 底部细线（148 风格）。
+    // 颜色必须在 @Composable 上下文里取，drawBehind 的 lambda 不是 Composable 作用域。
+    val classicDividerColor = MaterialTheme.colorScheme.outlineVariant
+    Row(
         modifier =
             modifier
                 .drawBehind {
                     val strokeWidth = 1.dp.toPx()
                     drawLine(
-                        color = MaterialTheme.colorScheme.outlineVariant,
+                        color = classicDividerColor,
                         start = Offset(0f, size.height - strokeWidth / 2f),
                         end = Offset(size.width, size.height - strokeWidth / 2f),
                         strokeWidth = strokeWidth,
                     )
                 }
                 .height(IntrinsicSize.Min),
-"""
+        verticalAlignment = CenterVertically,
+    ) {"""
 if t.count(old) != 1:
     print("::warning::AC 菜单条目：背景锚点匹配 %d 次，跳过" % t.count(old))
     raise SystemExit(0)
@@ -3442,15 +3449,23 @@ t = p.read_text(encoding="utf-8")
 if "经典 UI：网格分组直角 + 底线" in t:
     print("经典 UI：AC 网格分组已处理，跳过")
     raise SystemExit(0)
-old = """    return this.let { if (isSticky) it else it.clip(MaterialTheme.shapes.extraLarge) }
+old = """    val horizontal = if (isSticky) AcornTheme.layout.space.static50 else 0.dp
+    val vertical = if (isSticky) AcornTheme.layout.space.static150 else 0.dp
+
+    return this.let { if (isSticky) it else it.clip(MaterialTheme.shapes.extraLarge) }
         .background(backgroundColor)
         .padding(horizontal = horizontal, vertical = vertical)"""
-new = """    // 经典 UI：直角 + 分组底部细线（148 菜单里每个分组最后一条下面有线）。
+new = """    val horizontal = if (isSticky) AcornTheme.layout.space.static50 else 0.dp
+    val vertical = if (isSticky) AcornTheme.layout.space.static150 else 0.dp
+    // 经典 UI：直角 + 分组底部细线（148 菜单里每个分组最后一条下面有线）。
+    // 颜色在 @Composable 里取，drawBehind 的 lambda 不是 Composable 作用域。
+    val classicDividerColor = MaterialTheme.colorScheme.outlineVariant
+
     return this
         .drawBehind {
             val strokeWidth = 1.dp.toPx()
             drawLine(
-                color = MaterialTheme.colorScheme.outlineVariant,
+                color = classicDividerColor,
                 start = Offset(0f, size.height - strokeWidth / 2f),
                 end = Offset(size.width, size.height - strokeWidth / 2f),
                 strokeWidth = strokeWidth,
