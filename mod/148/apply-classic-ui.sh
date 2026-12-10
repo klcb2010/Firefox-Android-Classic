@@ -3434,3 +3434,62 @@ for imp in (
 p.write_text(t, encoding="utf-8")
 print("经典 UI：AC 菜单条目分隔线已加入")
 PYACLISTITEM
+
+apply_block "$ROOT/mobile/android/android-components/components/compose/menu/src/main/java/mozilla/components/compose/menu/ui/MenuGridContainer.kt" <<'PYACGRID'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+if "经典 UI：网格分组直角 + 底线" in t:
+    print("经典 UI：AC 网格分组已处理，跳过")
+    raise SystemExit(0)
+old = """    return this.let { if (isSticky) it else it.clip(MaterialTheme.shapes.extraLarge) }
+        .background(backgroundColor)
+        .padding(horizontal = horizontal, vertical = vertical)"""
+new = """    // 经典 UI：直角 + 分组底部细线（148 菜单里每个分组最后一条下面有线）。
+    return this
+        .drawBehind {
+            val strokeWidth = 1.dp.toPx()
+            drawLine(
+                color = MaterialTheme.colorScheme.outlineVariant,
+                start = Offset(0f, size.height - strokeWidth / 2f),
+                end = Offset(size.width, size.height - strokeWidth / 2f),
+                strokeWidth = strokeWidth,
+            )
+        }
+        .background(backgroundColor)
+        .padding(horizontal = horizontal, vertical = vertical)"""
+if t.count(old) != 1:
+    print("::warning::AC 网格分组：锚点匹配 %d 次，跳过" % t.count(old))
+    raise SystemExit(0)
+t = t.replace(old, new, 1)
+for imp in (
+    "import androidx.compose.ui.draw.drawBehind\n",
+    "import androidx.compose.ui.geometry.Offset\n",
+):
+    if imp not in t:
+        anchor = "import androidx.compose.ui.Modifier\n"
+        if anchor in t:
+            t = t.replace(anchor, anchor + imp, 1)
+p.write_text(t, encoding="utf-8")
+print("经典 UI：AC 网格分组直角 + 底线已加入")
+PYACGRID
+
+apply_block "$ROOT/mobile/android/android-components/components/compose/menu/src/main/java/mozilla/components/compose/menu/ui/MenuListItemCommon.kt" <<'PYACBADGE'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+if "经典 UI：行尾徽标去掉胶囊背景" in t:
+    print("经典 UI：AC 行尾徽标已处理，跳过")
+    raise SystemExit(0)
+old = """                Modifier.clip(shape = MaterialTheme.shapes.extraLarge)
+                    .background(badge.state.badgeContainerColor)
+                    .padding("""
+new = """                // 经典 UI：行尾徽标去掉胶囊背景，只留文字（148 风格）。
+                Modifier.padding("""
+if t.count(old) != 1:
+    print("::warning::AC 行尾徽标：锚点匹配 %d 次，跳过" % t.count(old))
+    raise SystemExit(0)
+t = t.replace(old, new, 1)
+p.write_text(t, encoding="utf-8")
+print("经典 UI：AC 行尾徽标已去背景")
+PYACBADGE
