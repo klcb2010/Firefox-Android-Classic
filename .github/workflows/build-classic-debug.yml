@@ -38,6 +38,9 @@ jobs:
       SOURCE_REF: ${{ inputs.source_ref || '' }}
       CLASSIC_REF: ${{ inputs.classic_ref || 'FIREFOX_148_0_2_RELEASE' }}
       VERSION_NAME: ${{ inputs.version_name || '' }}
+      # 上游主线锁定：162 把菜单整体重构（MainMenu / MenuDialogFragment / store MenuState 全部搬家），
+      # mod/148 的菜单类补丁还在适配，先把自动跟踪限制在 161 线。改空字符串即恢复「跟最新」。
+      UPSTREAM_MAJOR: '161'
     timeout-minutes: 90
     steps:
       - name: Checkout mod repository
@@ -98,7 +101,7 @@ jobs:
           if [[ -z "${SOURCE_REF:-}" ]]; then
             SOURCE_REF="$(git ls-remote --tags --refs https://github.com/mozilla-firefox/firefox.git \
               | awk -F/ '{print $NF}' \
-              | grep -E '^FIREFOX_[0-9]+_[0-9]+(_[0-9]+)?_RELEASE$' \
+              | grep -E "^FIREFOX_${UPSTREAM_MAJOR:-[0-9]+}_[0-9]+(_[0-9]+)?_RELEASE$" \
               | while IFS= read -r t; do
                   printf '%s %s\n' "$(printf '%s' "$t" | sed -E 's/^FIREFOX_//; s/_RELEASE$//; s/_/./g')" "$t"
                 done \
