@@ -3311,9 +3311,77 @@ else:
         t = "\n".join(lines)
         print("经典 UI：162 More 子菜单精简 %d 项" % removed)
 
+# 3) 「更多」这一层整个去掉：148 的菜单里没有「更多」行，剩下的条目直接平铺。
+lines = t.split("\n")
+start = None
+for i, line in enumerate(lines):
+    if re.match(r"^\s*More\s*\(\s*$", line):
+        start = i
+        break
+if start is None:
+    print("经典 UI：162 已无 More 包装，跳过平铺")
+else:
+    depth = 0
+    end = None
+    for i in range(start, len(lines)):
+        depth += lines[i].count("(") - lines[i].count(")")
+        if depth <= 0:
+            end = i
+            break
+    if end is None:
+        print("::warning::162 菜单：More 块边界未识别，跳过平铺")
+    else:
+        flat = []
+        for line in lines[start:end + 1]:
+            s = line.strip()
+            if not s or s.startswith("More(") or s == "listOf(" or s in (")", "),"):
+                continue
+            flat.append(" " * 28 + s)
+        lines[start:end + 1] = flat
+        t = "\n".join(lines)
+        print("经典 UI：162 「更多」层级已平铺 %d 项" % len(flat))
+
 p.write_text(t, encoding="utf-8")
 
 PYMENUCONF162
+
+# ---
+# 经典 UI（162+）：菜单顶边。162 靠 bottomSheet 的 setPadding(top = 状态栏高度) 定位，
+# 148 的顶边是「状态栏下方 + 主页 56dp / 网页 64dp」（手动调过的值）。
+# 用 BottomSheetBehavior.expandedOffset 顶下去，背景才不会被拉满到状态栏；setPadding 的 top 归零避免重复。
+# ---
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuFragment.kt" <<'PYMENUTOP162'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+if "经典 UI：162 菜单顶边" in t:
+    print("经典 UI：162 菜单顶边已处理，跳过")
+    raise SystemExit(0)
+pad_old = "            view.setPadding(0, systemBarInsets.top, 0, systemBarInsets.bottom)"
+pad_new = (
+    "            // 经典 UI：162 菜单顶边改由 expandedOffset 控制，这里不再重复加状态栏高度。\n"
+    "            view.setPadding(0, 0, 0, systemBarInsets.bottom)"
+)
+apply_old = """        bottomSheetBehavior =
+            BottomSheetBehavior.from(bottomSheet).apply {
+                maxWidth = calculateMenuSheetWidth()"""
+apply_new = """        bottomSheetBehavior =
+            BottomSheetBehavior.from(bottomSheet).apply {
+                // 经典 UI：162 菜单顶边——状态栏下方再留主页 56dp / 网页 64dp。
+                fitToContents = false
+                expandedOffset =
+                    ((if (args.accessPoint == MenuAccessPoint.Home) 56 else 64) * resources.displayMetrics.density)
+                        .toInt() +
+                        (ViewCompat.getRootWindowInsets(bottomSheet)?.getInsets(systemBars())?.top ?: 0)
+                maxWidth = calculateMenuSheetWidth()"""
+bad = [(pad_old[:40], t.count(pad_old)), (apply_old[:40], t.count(apply_old))]
+if t.count(pad_old) != 1 or t.count(apply_old) != 1:
+    print("::warning::162 菜单顶边：锚点匹配异常 %s，跳过" % bad)
+    raise SystemExit(0)
+t = t.replace(pad_old, pad_new, 1).replace(apply_old, apply_new, 1)
+p.write_text(t, encoding="utf-8")
+print("经典 UI：162 菜单顶边已处理（主页 56dp / 网页 64dp）")
+PYMENUTOP162
 
 # ---
 # 经典 UI（162+）：扩展项名称截断、不显示角标数字。
@@ -3388,6 +3456,60 @@ for old, new in pairs:
 p.write_text(t, encoding="utf-8")
 print("经典 UI：162 扩展项已处理（名称截断 / 去角标 / 去扩展行状态与数量）")
 PYEXT162
+
+# ---
+# 经典 UI（162+）：扩展行展开后要能看到全部已安装扩展。
+# 162 只列「当前页有动作」的扩展，没有动作的扩展会被漏掉，这里补上（点击进扩展管理页）。
+# ---
+apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/addons/ExtensionsMenuItemProvider.kt" <<'PYEXTLIST'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+if "经典 UI：扩展展开补齐" in t:
+    print("经典 UI：162 扩展展开补齐已处理，跳过")
+    raise SystemExit(0)
+old = """    private fun ExtensionsStatus.extensionItems(menuTarget: MenuTarget): List<StandardMenuItem> =
+        when {
+            actions.isNotEmpty() ->
+                actions.map { action ->
+                    action.toMenuItem(
+                        menuTarget = menuTarget,
+                        ownedBy = installed.firstOrNull { it.id == action.extensionId },
+                        hasPendingUpdate = action.extensionId in pendingUpdates,
+                    )
+                }
+            else -> recommended.map { it.toRecommendedItem() }
+        }"""
+new = """    private fun ExtensionsStatus.extensionItems(menuTarget: MenuTarget, context: Context): List<StandardMenuItem> =
+        when {
+            actions.isNotEmpty() ->
+                actions.map { action ->
+                    action.toMenuItem(
+                        menuTarget = menuTarget,
+                        ownedBy = installed.firstOrNull { it.id == action.extensionId },
+                        hasPendingUpdate = action.extensionId in pendingUpdates,
+                    )
+                } +
+                    // 经典 UI：扩展展开补齐——没有当前页动作的已安装扩展也列出来，保证能看到全部扩展。
+                    installed
+                        .filter { addon -> actions.none { it.extensionId == addon.id } }
+                        .map { addon ->
+                            StandardMenuItem(
+                                title = MenuItemTitle(Text.String(addon.displayName(context))),
+                                onClickEvent = MenuAction.Navigate.ManageExtensions,
+                            )
+                        }
+            else -> recommended.map { it.toRecommendedItem() }
+        }"""
+call_old = "            subMenuItems = extensionItems(menuTarget) + listOfNotNull(moreExtensionsItem()),\n"
+call_new = "            subMenuItems = extensionItems(menuTarget, context) + listOfNotNull(moreExtensionsItem()),\n"
+if t.count(old) != 1 or t.count(call_old) != 1:
+    print("::warning::162 扩展展开补齐：锚点匹配异常（%d/%d），跳过" % (t.count(old), t.count(call_old)))
+    raise SystemExit(0)
+t = t.replace(old, new, 1).replace(call_old, call_new, 1)
+p.write_text(t, encoding="utf-8")
+print("经典 UI：162 扩展展开已补齐（列出全部已安装扩展）")
+PYEXTLIST
 
 # ---
 # 经典 UI（162+）：AC 的 compose-menu 现在是菜单渲染引擎，148 的「统一背景 + 条目间细线 + 直角 + 零间距」
@@ -3529,3 +3651,49 @@ t = t.replace(old, new, 1)
 p.write_text(t, encoding="utf-8")
 print("经典 UI：AC 行尾徽标已去背景")
 PYACBADGE
+
+# ---
+# 经典 UI（162+）：展开箭头（扩展 / 更多 行右侧的 chevron）去胶囊背景，并与行尾拉开 16dp，
+# 对齐 148 里手动调好的位置。
+# ---
+apply_block "$ROOT/mobile/android/android-components/components/compose/menu/src/main/java/mozilla/components/compose/menu/ui/ExpandableHeaderItem.kt" <<'PYACARROW'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+if "经典 UI：展开箭头" in t:
+    print("经典 UI：AC 展开箭头已处理，跳过")
+    raise SystemExit(0)
+old = """    Row(
+        modifier =
+            Modifier.background(
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = MaterialTheme.shapes.large,
+                )
+                .padding(
+                    start = if (text != null) AcornTheme.layout.size.static100 else extraSmallPadding,
+                    top = extraSmallPadding,
+                    bottom = extraSmallPadding,
+                    end = extraSmallPadding,
+                ),"""
+new = """    Row(
+        modifier =
+            // 经典 UI：展开箭头去胶囊背景，行尾留 16dp（对齐 148 的位置）。
+            Modifier.padding(
+                    start = if (text != null) AcornTheme.layout.size.static100 else extraSmallPadding,
+                    top = extraSmallPadding,
+                    bottom = extraSmallPadding,
+                    end = 16.dp,
+                ),"""
+if t.count(old) != 1:
+    print("::warning::AC 展开箭头：锚点匹配 %d 次，跳过" % t.count(old))
+    raise SystemExit(0)
+t = t.replace(old, new, 1)
+if "import androidx.compose.ui.unit.dp" not in t:
+    imp = "import androidx.compose.ui.res.stringResource\n"
+    if imp not in t:
+        print("::warning::AC 展开箭头：import 锚点未命中，跳过")
+        raise SystemExit(0)
+    t = t.replace(imp, imp + "import androidx.compose.ui.unit.dp\n", 1)
+p.write_text(t, encoding="utf-8")
+print("经典 UI：AC 展开箭头已去背景并右缩 16dp")
+PYACARROW
