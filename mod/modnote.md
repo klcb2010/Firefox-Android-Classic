@@ -105,6 +105,7 @@ expandedOffset = (when (args.accessPoint) { MenuAccessPoint.Home -> 56; else -> 
 | 展开箭头方向**不要动** | AC `ExpandableHeaderItem.kt` 的 `ChevronBadge` 默认就是 148 的观感：展开 `chevron_up`、收起 `chevron_down`。162.105 一度对调过，162.106 已还原——「折叠时朝下」是正常的，不要再改 |
 | 可展开行（扩展）与宫格分组不要高亮底色 | `ExpandableHeaderItem.kt` 的 header Row 删 `.background(surfaceBright)`；`MenuGridContainer.kt` 的 `applyGridGroupStyle` 删 `.background(backgroundColor)`（`isSticky` 时它是 `surface`，会把顶部 4 个按钮和「扩展」行托成亮块） |
 | 扩展行不显示扩展名列表（`Global Speed, 翻…`） | `ExtensionsMenuItemProvider.kt` 的 `ExtensionsStatus.summary` 的 `actions` 分支返回 `null` |
+| 扩展列表末尾不要「管理扩展」 | `ExtensionsMenuItemProvider.kt`：`subMenuItems = extensionItems(menuTarget, context)`（删掉 `+ listOfNotNull(moreExtensionsItem())`），`moreExtensionsItem()` 整个函数删除 |
 | 主页菜单左边留 12dp | `MenuFragment.kt` 贴右那块：`classicEdgeDp` 主页从 0 改 12（0dp 时「管理备份和同步的内容」会被屏幕右缘裁掉最后一个字） |
 
 **坑（都在 162 上踩过，编译期报错）**：
@@ -143,6 +144,7 @@ expandedOffset = (when (args.accessPoint) { MenuAccessPoint.Home -> 56; else -> 
 | 库分组 Row | 字符串 `id = LIBRARY_GROUP_ID` + `presentationMode = Grid` | warning |
 | 扩展项截断/去角标/去数量/去副标题 | 4 个精确锚点**逐项独立**替换（不再整块放弃），副标题用正则 `actions.isNotEmpty() -> MenuItemSummary(...)` | 未命中的项单独列出 warning，其余照常生效 |
 | 扩展展开补齐 | 整个 `extensionItems()` 函数体精确匹配（重写函数，不好用正则），调用点用正则 `extensionItems\(menuTarget\)` | 只 warning |
+| 去掉扩展列表末尾的「管理扩展」 | 正则删 `+ listOfNotNull(moreExtensionsItem())`，并把 `moreExtensionsItem()` 函数体一起删——**只删调用不够**，未使用的私有函数会被 fenix 的 warningsAsErrors 判成 error | 只 warning（会留着「管理扩展」） |
 | 展开箭头 | 精确块匹配；失配则走次锚点（只删胶囊背景、间距保持上游）；`16.dp` 依赖能加 `import androidx.compose.ui.unit.dp`，加不上就退回原间距 | 次锚点或 warning |
 | 展开行/宫格底色 | 正则删 `.background(MaterialTheme.colorScheme.surfaceBright)` / `.background(backgroundColor)` | warning |
 | AC 分组直角+底线 | 精确块；失配走次锚点（只去 `backgroundColor`） | 次锚点或 warning |
