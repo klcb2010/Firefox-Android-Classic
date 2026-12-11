@@ -3616,7 +3616,7 @@ new = """    val horizontal = if (isSticky) AcornTheme.layout.space.static50 els
                 strokeWidth = strokeWidth,
             )
         }
-        .background(backgroundColor)
+        // 经典 UI：宫格分组也统一用菜单大背景，不再叠一层 surface 亮块。
         .padding(horizontal = horizontal, vertical = vertical)"""
 if t.count(old) != 1:
     print("::warning::AC 网格分组：锚点匹配 %d 次，跳过" % t.count(old))
