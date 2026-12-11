@@ -14,7 +14,7 @@
 
 | 项 | 值 |
 |---|---|
-| 命名 | `Firefox-Android-Classic-<主版本>.<构建号>.apk`，如 `162.103` |
+| 命名 | `Firefox-Android-Classic-<主版本>.<构建号>.apk`，如 `162.108` |
 | 包名 | `org.mozilla.firefox`（官方包名） |
 | ABI | `arm64-v8a` |<img width="691" height="1500" alt="205807qer16zr6eeg1x61w" src="https://github.com/user-attachments/assets/9287b842-6bea-4423-a7b6-a62ae88b3082" />
 
