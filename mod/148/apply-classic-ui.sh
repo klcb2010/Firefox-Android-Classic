@@ -3368,7 +3368,8 @@ apply_old = """        bottomSheetBehavior =
 apply_new = """        bottomSheetBehavior =
             BottomSheetBehavior.from(bottomSheet).apply {
                 // 经典 UI：162 菜单顶边——状态栏下方再留主页 56dp / 网页 64dp。
-                fitToContents = false
+                // fitToContents 是私有字段，必须走 setFitToContents()。
+                setFitToContents(false)
                 expandedOffset =
                     ((if (args.accessPoint == MenuAccessPoint.Home) 56 else 64) * resources.displayMetrics.density)
                         .toInt() +
