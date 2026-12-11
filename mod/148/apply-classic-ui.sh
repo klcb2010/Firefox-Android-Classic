@@ -1975,6 +1975,31 @@ print("经典 UI：Kotlin 硬编码省略号清理 %d 个文件 / %d 处" % (kfi
 PYNOELLIPSIS
 
 # ---
+# 经典 UI：账户项副标题文案（zh-rCN）。官方译文「管理备份和同步的内容」不准确，
+# 改成「管理账户和同步项目」。用 key 定位、值随便改都能命中（163 换译文也不失效）。
+# ---
+apply_block "$ROOT/mobile/android/fenix/app/src/main/res/values-zh-rCN/strings.xml" <<'PYACCTSTR'
+import sys, pathlib, re
+p = pathlib.Path(sys.argv[1])
+if not p.exists():
+    print("跳过（文件不存在）：%s" % p.name)
+    raise SystemExit(0)
+t = p.read_text(encoding="utf-8")
+new_text = "管理账户和同步项目"
+pat = re.compile(r'(<string name="browser_menu_signed_in_caption">)(.*?)(</string>)')
+m = pat.search(t)
+if not m:
+    print("::warning::账户副标题文案：browser_menu_signed_in_caption 锚点未命中，跳过")
+    raise SystemExit(0)
+if m.group(2) == new_text:
+    print("经典 UI：账户副标题已是「%s」，跳过" % new_text)
+    raise SystemExit(0)
+t = t[: m.start()] + m.group(1) + new_text + m.group(3) + t[m.end():]
+p.write_text(t, encoding="utf-8")
+print("经典 UI：账户副标题已改为「%s」（原：%s）" % (new_text, m.group(2)))
+PYACCTSTR
+
+# ---
 # 经典 UI：快捷方式去掉钉子图标。
 # ---
 apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/home/topsites/TopSites.kt" <<'PYNOPIN'
