@@ -3542,8 +3542,26 @@ if t.count(old) != 1:
 t = t.replace(old, new, 1)
 # 调用点用正则：签名加了 context，参数名/换行由上游决定也能命中。
 t = re.sub(r"extensionItems\(menuTarget\)", "extensionItems(menuTarget, context)", t)
+
+# 扩展列表末尾的「管理扩展」在 148 里没有，去掉这一项。
+t, n_drop = re.subn(
+    r"(subMenuItems = extensionItems\(menuTarget, context\)) \+ listOfNotNull\(moreExtensionsItem\(\)\)",
+    r"\1", t, count=1)
+# 去掉调用后 moreExtensionsItem() 没人用了，未使用的私有函数会被 warningsAsErrors 判成 error，函数本体一起删。
+lines = t.split("\n")
+idx = next((i for i, l in enumerate(lines) if "private fun ExtensionsStatus.moreExtensionsItem()" in l), None)
+dropped_fn = False
+if idx is not None:
+    for j in range(idx + 1, len(lines)):
+        if lines[j].rstrip() == "        }":
+            del lines[idx: j + 1]
+            t = "\n".join(lines)
+            dropped_fn = True
+            break
 p.write_text(t, encoding="utf-8")
 print("经典 UI：162 扩展展开已补齐（列出全部已安装扩展）")
+if n_drop:
+    print("经典 UI：162 扩展列表已去掉「管理扩展」项（函数体删除：%s）" % dropped_fn)
 PYEXTLIST
 
 # ---
