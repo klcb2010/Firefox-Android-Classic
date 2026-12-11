@@ -773,7 +773,7 @@ for CLASSIC_WIDTH_FILE in \
   "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuDialogFragment.kt"
 do
 apply_block "$CLASSIC_WIDTH_FILE" <<'PYWIDTH'
-import sys, pathlib
+import sys, pathlib, re
 p = pathlib.Path(sys.argv[1])
 if not p.exists():
     print("跳过（文件不存在）：%s" % p.name)
@@ -782,17 +782,25 @@ t = p.read_text(encoding="utf-8")
 if "经典 UI：主页菜单 265dp" in t:
     print("经典 UI：%s 菜单宽度已处理，跳过" % p.name)
     raise SystemExit(0)
-anchor = "        // We only want to restrict the width of the menu if the device is in landscape mode AND the"
-accessor = "args.accessPoint" if p.name == "MenuFragment.kt" else "args.accesspoint"
-addition = (
-    "        // 经典 UI：主页菜单 265dp（贴右），网页菜单维持 dimen 的 300dp。\n"
-    "        if (" + accessor + " == MenuAccessPoint.Home) {\n"
-    "            return (265 * resources.displayMetrics.density).toInt()\n"
-    "        }\n"
-) + anchor
-if anchor not in t:
-    print("::warning::" + ("%s：菜单宽度锚点未命中" % p.name) + "；跳过该补丁"); raise SystemExit(0)
-p.write_text(t.replace(anchor, addition, 1), encoding="utf-8")
+
+# 锚点用函数签名 + 首行插入，不依赖注释文案/缩进（上游改注释、改判断顺序都不受影响）。
+if p.name == "MenuFragment.kt":
+    accessor, entry = "args.accessPoint", "MenuAccessPoint.Home"
+else:
+    accessor, entry = "args.accesspoint", "MenuAccessPoint.Home"
+m = re.search(r"^([ \t]*)(?:private |internal |public )?fun calculateMenuSheetWidth\(\): Int \{[ \t]*\n", t, re.M)
+if not m:
+    print("::warning::" + ("%s：calculateMenuSheetWidth 锚点未命中" % p.name) + "；跳过该补丁")
+    raise SystemExit(0)
+ind = m.group(1) + "    "
+block = (
+    ind + "// 经典 UI：主页菜单 265dp（贴右），网页菜单维持 dimen 的 300dp。\n"
+    + ind + "if (" + accessor + " == " + entry + ") {\n"
+    + ind + "    return (265 * resources.displayMetrics.density).toInt()\n"
+    + ind + "}\n"
+)
+t = t[: m.end()] + block + t[m.end():]
+p.write_text(t, encoding="utf-8")
 print("经典 UI：%s 菜单宽度已处理（Home 265dp）" % p.name)
 PYWIDTH
 done
@@ -3352,37 +3360,53 @@ PYMENUCONF162
 # 用 BottomSheetBehavior.expandedOffset 顶下去，背景才不会被拉满到状态栏；setPadding 的 top 归零避免重复。
 # ---
 apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/components/menu/MenuFragment.kt" <<'PYMENUTOP162'
-import sys, pathlib
+import sys, pathlib, re
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
 if "经典 UI：162 菜单顶边" in t:
     print("经典 UI：162 菜单顶边已处理，跳过")
     raise SystemExit(0)
-pad_old = "            view.setPadding(0, systemBarInsets.top, 0, systemBarInsets.bottom)"
-pad_new = (
-    "            // 经典 UI：162 菜单顶边改由 expandedOffset 控制，这里不再重复加状态栏高度。\n"
-    "            view.setPadding(0, 0, 0, systemBarInsets.bottom)"
+
+# 这里刻意用正则而不是固定文本：上游改缩进、改变量名、把语句挪到别的函数里，都能命中，
+# 163+ 只要还是「setPadding(top = 状态栏) + BottomSheetBehavior.maxWidth」这套结构就不用改补丁。
+ok = 0
+
+# 1) 状态栏高度不再塞进 padding（改由 expandedOffset 控制）
+m = re.search(
+    r"^([ \t]*)view\.setPadding\(\s*0,\s*([A-Za-z0-9_.]+)\.top,\s*0,\s*([A-Za-z0-9_.]+)\.bottom\s*\)$",
+    t, re.M,
 )
-apply_old = """        bottomSheetBehavior =
-            BottomSheetBehavior.from(bottomSheet).apply {
-                maxWidth = calculateMenuSheetWidth()"""
-apply_new = """        bottomSheetBehavior =
-            BottomSheetBehavior.from(bottomSheet).apply {
-                // 经典 UI：162 菜单顶边——状态栏下方再留主页 56dp / 网页 64dp。
-                // fitToContents 是私有字段，必须走 setFitToContents()。
-                setFitToContents(false)
-                expandedOffset =
-                    ((if (args.accessPoint == MenuAccessPoint.Home) 56 else 64) * resources.displayMetrics.density)
-                        .toInt() +
-                        (ViewCompat.getRootWindowInsets(bottomSheet)?.getInsets(systemBars())?.top ?: 0)
-                maxWidth = calculateMenuSheetWidth()"""
-bad = [(pad_old[:40], t.count(pad_old)), (apply_old[:40], t.count(apply_old))]
-if t.count(pad_old) != 1 or t.count(apply_old) != 1:
-    print("::warning::162 菜单顶边：锚点匹配异常 %s，跳过" % bad)
-    raise SystemExit(0)
-t = t.replace(pad_old, pad_new, 1).replace(apply_old, apply_new, 1)
+if m:
+    ind, bottom = m.group(1), m.group(3)
+    t = t[: m.start()] + (
+        ind + "// 经典 UI：162 菜单顶边改由 expandedOffset 控制，这里不再重复加状态栏高度。\n"
+        + ind + "view.setPadding(0, 0, 0, " + bottom + ".bottom)"
+    ) + t[m.end():]
+    ok += 1
+else:
+    print("::warning::162 菜单顶边：setPadding 锚点未命中（菜单可能仍贴着状态栏）")
+
+# 2) 在 BottomSheetBehavior 的 maxWidth 之前插入 fitToContents / expandedOffset
+m2 = re.search(r"^([ \t]*)maxWidth = calculateMenuSheetWidth\(\)$", t, re.M)
+if m2 and "BottomSheetBehavior" in t[max(0, m2.start() - 400): m2.start()]:
+    ind = m2.group(1)
+    block = (
+        ind + "// 经典 UI：162 菜单顶边——状态栏下方再留主页 56dp / 网页 64dp。\n"
+        + ind + "// fitToContents 是私有字段，必须走 setFitToContents()。\n"
+        + ind + "setFitToContents(false)\n"
+        + ind + "expandedOffset =\n"
+        + ind + "    ((if (args.accessPoint == MenuAccessPoint.Home) 56 else 64) * resources.displayMetrics.density)\n"
+        + ind + "        .toInt() +\n"
+        + ind + "        (ViewCompat.getRootWindowInsets(bottomSheet)?.getInsets(systemBars())?.top ?: 0)\n"
+    )
+    t = t[: m2.start()] + block + t[m2.start():]
+    ok += 1
+else:
+    print("::warning::162 菜单顶边：maxWidth/behavior 锚点未命中，跳过 expandedOffset")
+
 p.write_text(t, encoding="utf-8")
-print("经典 UI：162 菜单顶边已处理（主页 56dp / 网页 64dp）")
+if ok:
+    print("经典 UI：162 菜单顶边已处理（主页 56dp / 网页 64dp，命中 %d 处）" % ok)
 PYMENUTOP162
 
 # ---
@@ -3390,15 +3414,14 @@ PYMENUTOP162
 # 162 的扩展项走 addons/ExtensionsMenuItemProvider.kt 的 StandardMenuItem。
 # ---
 apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/addons/ExtensionsMenuItemProvider.kt" <<'PYEXT162'
-import sys, pathlib
+import sys, pathlib, re
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
 if "fitClassicMenuLabel" in t:
     print("经典 UI：162 扩展项已处理，跳过")
     raise SystemExit(0)
 
-# 辅助函数放在文件顶层（class 外）：扩展项的 title、扩展行 summary 两处都要用，
-# summary 是文件级的扩展属性，访问不到 class 内的私有函数。
+# 辅助函数放在文件顶层（class 外）：扩展项的 title 用得到，文件级扩展属性访问不到 class 内私有函数。
 helper_anchor = "class ExtensionsMenuItemProvider(\n"
 helper = '''// 经典 UI：扩展名按显示宽度截断（中文算 2、英文算 1），并去掉扩展自带的状态尾巴（"xxx: "、"(0)"）。
 private const val CLASSIC_MENU_LABEL_WIDTH = 24
@@ -3425,38 +3448,47 @@ private fun String.fitClassicMenuLabel(): String {
 }
 
 '''
-title_old = "            title = MenuItemTitle(Text.String(label)),\n"
-title_new = "            title = MenuItemTitle(Text.String(label.fitClassicMenuLabel())),\n"
-badge_old = (
-    "            badge = badgeText?.takeUnless { it.isBlank() }?.let { MenuItemBadge(text = Text.String(it)) },\n"
-)
-badge_new = "            // 经典 UI：不显示扩展角标数字（uBlock / 暴力猴的命中计数等）。\n            badge = null,\n"
-summary_old = (
-    "            actions.isNotEmpty() -> MenuItemSummary(text = Text.String(actions.joinToString { it.label }))\n"
-)
-summary_new = (
-    "            // 经典 UI：扩展行不显示副标题（不再显示「Global Speed, 翻…」这种扩展名列表）。\n"
-    "            actions.isNotEmpty() -> null\n"
-)
-count_old = "            actionButtonText = actions.size.takeIf { it > 0 }?.let { Text.String(it.toString()) },\n"
-count_new = "            // 经典 UI：不显示已安装扩展数量。\n            actionButtonText = null,\n"
 
-pairs = [
-    # 注意要保留原锚点，否则 class 声明行会被吃掉，后面全是语法错误。
-    (helper_anchor, helper + helper_anchor),
-    (title_old, title_new),
-    (badge_old, badge_new),
-    (summary_old, summary_new),
-    (count_old, count_new),
-]
-bad = [(old.strip()[:44], t.count(old)) for old, _ in pairs if t.count(old) != 1]
-if bad:
-    print("::warning::162 扩展项：锚点匹配异常 %s，跳过" % bad)
-    raise SystemExit(0)
-for old, new in pairs:
-    t = t.replace(old, new, 1)
+replaced = []
+skipped = []
+
+def sub_exact(old, new, name):
+    global t
+    if t.count(old) == 1:
+        t = t.replace(old, new, 1)
+        replaced.append(name)
+    else:
+        skipped.append(name)
+
+# 逐项独立处理：某一项锚点变了，其余项照样生效（163 换写法时不会整块跳过）。
+sub_exact(helper_anchor, helper + helper_anchor, "helper")
+sub_exact("            title = MenuItemTitle(Text.String(label)),\n",
+          "            title = MenuItemTitle(Text.String(label.fitClassicMenuLabel())),\n",
+          "title")
+sub_exact("            badge = badgeText?.takeUnless { it.isBlank() }?.let { MenuItemBadge(text = Text.String(it)) },\n",
+          "            // 经典 UI：不显示扩展角标数字（uBlock / 暴力猴的命中计数等）。\n            badge = null,\n",
+          "badge")
+sub_exact("            actionButtonText = actions.size.takeIf { it > 0 }?.let { Text.String(it.toString()) },\n",
+          "            // 经典 UI：不显示已安装扩展数量。\n            actionButtonText = null,\n",
+          "count")
+
+# 扩展行副标题：正则匹配，上游改 joinToString 写法或缩进也能命中。
+sum_pat = re.compile(r"^([ \t]*)actions\.isNotEmpty\(\) -> MenuItemSummary\([^\n]*\)$", re.M)
+m = sum_pat.search(t)
+if m and "actions.isNotEmpty() -> null" not in t:
+    ind = m.group(1)
+    t = t[: m.start()] + (
+        ind + "// 经典 UI：扩展行不显示副标题（不再显示「Global Speed, 翻…」这种扩展名列表）。\n"
+        + ind + "actions.isNotEmpty() -> null"
+    ) + t[m.end():]
+    replaced.append("summary")
+else:
+    skipped.append("summary")
+
 p.write_text(t, encoding="utf-8")
-print("经典 UI：162 扩展项已处理（名称截断 / 去角标 / 去扩展行状态与数量）")
+if skipped:
+    print("::warning::162 扩展项：这些锚点未命中 -> %s" % ",".join(skipped))
+print("经典 UI：162 扩展项已处理（命中 %s）" % ",".join(replaced))
 PYEXT162
 
 # ---
@@ -3464,7 +3496,7 @@ PYEXT162
 # 162 只列「当前页有动作」的扩展，没有动作的扩展会被漏掉，这里补上（点击进扩展管理页）。
 # ---
 apply_block "$ROOT/mobile/android/fenix/app/src/main/java/org/mozilla/fenix/addons/ExtensionsMenuItemProvider.kt" <<'PYEXTLIST'
-import sys, pathlib
+import sys, pathlib, re
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
 if "经典 UI：扩展展开补齐" in t:
@@ -3503,12 +3535,13 @@ new = """    private fun ExtensionsStatus.extensionItems(menuTarget: MenuTarget,
                         }
             else -> recommended.map { it.toRecommendedItem() }
         }"""
-call_old = "            subMenuItems = extensionItems(menuTarget) + listOfNotNull(moreExtensionsItem()),\n"
-call_new = "            subMenuItems = extensionItems(menuTarget, context) + listOfNotNull(moreExtensionsItem()),\n"
-if t.count(old) != 1 or t.count(call_old) != 1:
-    print("::warning::162 扩展展开补齐：锚点匹配异常（%d/%d），跳过" % (t.count(old), t.count(call_old)))
+if t.count(old) != 1:
+    # 整个函数体重写匹配不到（上游改了签名/写法）就只警告，不写文件。
+    print("::warning::162 扩展展开补齐：extensionItems 锚点未命中，跳过")
     raise SystemExit(0)
-t = t.replace(old, new, 1).replace(call_old, call_new, 1)
+t = t.replace(old, new, 1)
+# 调用点用正则：签名加了 context，参数名/换行由上游决定也能命中。
+t = re.sub(r"extensionItems\(menuTarget\)", "extensionItems(menuTarget, context)", t)
 p.write_text(t, encoding="utf-8")
 print("经典 UI：162 扩展展开已补齐（列出全部已安装扩展）")
 PYEXTLIST
@@ -3588,7 +3621,7 @@ print("经典 UI：AC 菜单条目分隔线已加入")
 PYACLISTITEM
 
 apply_block "$ROOT/mobile/android/android-components/components/compose/menu/src/main/java/mozilla/components/compose/menu/ui/MenuGridContainer.kt" <<'PYACGRID'
-import sys, pathlib
+import sys, pathlib, re
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
 if "经典 UI：网格分组直角 + 底线" in t:
@@ -3618,20 +3651,27 @@ new = """    val horizontal = if (isSticky) AcornTheme.layout.space.static50 els
         }
         // 经典 UI：宫格分组也统一用菜单大背景，不再叠一层 surface 亮块。
         .padding(horizontal = horizontal, vertical = vertical)"""
-if t.count(old) != 1:
-    print("::warning::AC 网格分组：锚点匹配 %d 次，跳过" % t.count(old))
-    raise SystemExit(0)
-t = t.replace(old, new, 1)
-for imp in (
-    "import androidx.compose.ui.draw.drawBehind\n",
-    "import androidx.compose.ui.geometry.Offset\n",
-):
-    if imp not in t:
-        anchor = "import androidx.compose.ui.Modifier\n"
-        if anchor in t:
-            t = t.replace(anchor, anchor + imp, 1)
+if t.count(old) == 1:
+    t = t.replace(old, new, 1)
+    for imp in (
+        "import androidx.compose.ui.draw.drawBehind\n",
+        "import androidx.compose.ui.geometry.Offset\n",
+    ):
+        if imp not in t:
+            anchor = "import androidx.compose.ui.Modifier\n"
+            if anchor in t:
+                t = t.replace(anchor, anchor + imp, 1)
+    print("经典 UI：AC 网格分组直角 + 底线已加入")
+else:
+    # 次锚点：至少先把分组底色去掉（顶部 4 个按钮不再有亮块），直角/底线保持上游。
+    t2, n = re.subn(
+        r"^[ \t]*\.background\(backgroundColor\)\n", "", t, count=1, flags=re.M)
+    if n == 1:
+        t = t2
+        print("经典 UI：AC 网格分组已去底色（次锚点，直角/底线未加）")
+    else:
+        print("::warning::AC 网格分组：锚点未命中，跳过")
 p.write_text(t, encoding="utf-8")
-print("经典 UI：AC 网格分组直角 + 底线已加入")
 PYACGRID
 
 apply_block "$ROOT/mobile/android/android-components/components/compose/menu/src/main/java/mozilla/components/compose/menu/ui/MenuListItemCommon.kt" <<'PYACBADGE'
@@ -3659,12 +3699,22 @@ PYACBADGE
 # 对齐 148 里手动调好的位置。
 # ---
 apply_block "$ROOT/mobile/android/android-components/components/compose/menu/src/main/java/mozilla/components/compose/menu/ui/ExpandableHeaderItem.kt" <<'PYACARROW'
-import sys, pathlib
+import sys, pathlib, re
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
 if "经典 UI：展开箭头" in t:
     print("经典 UI：AC 展开箭头已处理，跳过")
     raise SystemExit(0)
+
+# 16.dp 需要 import；加不上就用原有间距保底（不能让补丁把文件改坏）。
+dp_ok = "import androidx.compose.ui.unit.dp" in t
+if not dp_ok:
+    imp_anchor = "import androidx.compose.ui.res.stringResource\n"
+    if imp_anchor in t:
+        t = t.replace(imp_anchor, imp_anchor + "import androidx.compose.ui.unit.dp\n", 1)
+        dp_ok = True
+end_expr = "16.dp" if dp_ok else "extraSmallPadding"
+
 old = """    Row(
         modifier =
             Modifier.background(
@@ -3684,30 +3734,37 @@ new = """    Row(
                     start = if (text != null) AcornTheme.layout.size.static100 else extraSmallPadding,
                     top = extraSmallPadding,
                     bottom = extraSmallPadding,
-                    end = 16.dp,
+                    end = __END__,
                 ),"""
-if t.count(old) != 1:
-    print("::warning::AC 展开箭头：锚点匹配 %d 次，跳过" % t.count(old))
-    raise SystemExit(0)
-t = t.replace(old, new, 1)
+new = new.replace("__END__", end_expr)
+
+if t.count(old) == 1:
+    t = t.replace(old, new, 1)
+    print("经典 UI：AC 展开箭头已去背景并右缩 %s" % end_expr)
+else:
+    # 次锚点：只拆掉胶囊背景，间距保持上游原样（上游改了 padding 参数也能生效）。
+    pat = re.compile(
+        r"^(?P<ind>[ \t]*)Modifier\.background\(\n"
+        r"[ \t]*color = MaterialTheme\.colorScheme\.surfaceContainerHigh,\n"
+        r"[ \t]*shape = MaterialTheme\.shapes\.large,\n"
+        r"[ \t]*\)\n"
+        r"(?P<ind2>[ \t]*)\.padding\(",
+        re.M,
+    )
+    t, n = pat.subn(lambda m: m.group("ind") + "Modifier.padding(", t, count=1)
+    if n == 1:
+        print("经典 UI：AC 展开箭头已去背景（次锚点，间距未改）")
+    else:
+        print("::warning::AC 展开箭头：锚点未命中，跳过")
 
 # 展开行（扩展）原本有 surfaceBright 高亮底色，与其它行不一致，去掉后统一用菜单大背景。
-bg_old = """                modifier
-                    .onSizeChanged { headerHeight = it.height }
-                    .background(MaterialTheme.colorScheme.surfaceBright)"""
-bg_new = """                modifier
-                    .onSizeChanged { headerHeight = it.height }
-                    // 经典 UI：展开行不用高亮底色，统一用菜单大背景。"""
-if t.count(bg_old) != 1:
-    print("::warning::AC 展开行背景：锚点匹配 %d 次，跳过" % t.count(bg_old))
+bg_pat = re.compile(
+    r"^[ \t]*\.background\(MaterialTheme\.colorScheme\.surfaceBright\)\n", re.M)
+t, n = bg_pat.subn("", t, count=1)
+if n == 1:
+    print("经典 UI：AC 展开行高亮底色已去掉")
 else:
-    t = t.replace(bg_old, bg_new, 1)
-if "import androidx.compose.ui.unit.dp" not in t:
-    imp = "import androidx.compose.ui.res.stringResource\n"
-    if imp not in t:
-        print("::warning::AC 展开箭头：import 锚点未命中，跳过")
-        raise SystemExit(0)
-    t = t.replace(imp, imp + "import androidx.compose.ui.unit.dp\n", 1)
+    print("::warning::AC 展开行背景：锚点未命中，跳过")
+
 p.write_text(t, encoding="utf-8")
-print("经典 UI：AC 展开箭头已去背景并右缩 16dp")
 PYACARROW
