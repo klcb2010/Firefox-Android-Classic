@@ -839,7 +839,8 @@ lines = [
     indent + "    sheet.post {",
     indent + "        val parentWidth = (sheet.parent as? View)?.width ?: 0",
     indent + "        if (parentWidth > 0 && sheet.width > 0) {",
-    indent + "            val classicEdgeDp = if (" + accessor + " == MenuAccessPoint.Browser) 12 else 0",
+    indent + "            // 经典 UI：主页/网页都留 12dp 边距。主页用 0dp 时「管理备份和同步的内容」会被屏幕右边缘裁掉。",
+    indent + "            val classicEdgeDp = 12",
     indent + "            val edgeMargin = (classicEdgeDp * sheet.resources.displayMetrics.density).toInt()",
     indent + "            sheet.translationX = (parentWidth - sheet.width - edgeMargin).toFloat()",
     indent + "            if (" + accessor + " == MenuAccessPoint.Browser) {",
@@ -3434,8 +3435,8 @@ summary_old = (
     "            actions.isNotEmpty() -> MenuItemSummary(text = Text.String(actions.joinToString { it.label }))\n"
 )
 summary_new = (
-    "            // 经典 UI：扩展行只显示扩展名，去掉扩展自带的状态尾巴。\n"
-    "            actions.isNotEmpty() -> MenuItemSummary(text = Text.String(actions.joinToString { it.label.fitClassicMenuLabel() }))\n"
+    "            // 经典 UI：扩展行不显示副标题（不再显示「Global Speed, 翻…」这种扩展名列表）。\n"
+    "            actions.isNotEmpty() -> null\n"
 )
 count_old = "            actionButtonText = actions.size.takeIf { it > 0 }?.let { Text.String(it.toString()) },\n"
 count_new = "            // 经典 UI：不显示已安装扩展数量。\n            actionButtonText = null,\n"
