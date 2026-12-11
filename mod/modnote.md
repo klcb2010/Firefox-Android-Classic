@@ -102,6 +102,10 @@ expandedOffset = (when (args.accessPoint) { MenuAccessPoint.Home -> 56; else -> 
 | 展开箭头去胶囊背景 + 行尾 16dp | AC `ExpandableHeaderItem.kt` 的 `ChevronBadge`：删 `Modifier.background(surfaceContainerHigh, shapes.large)`，`padding(end = 16.dp)` |
 | 没有「更多」这一层，子项平铺 | `BrowseMenuConfiguration.kt` 的 `TOOLS_GROUP_ID`：删掉 `More(listOf(...))` 包装，保留项直接写进 `items` |
 | 扩展展开能看到全部已装扩展 | `addons/ExtensionsMenuItemProvider.kt` 的 `extensionItems()`：`actions` 之后追加 `installed` 里没有 action 的扩展（点击进扩展管理页） |
+| 展开箭头方向：收起朝上、展开朝下 | AC `ExpandableHeaderItem.kt` 的 `ChevronBadge`：`isExpanded` 分支的 up/down 图标**对调**（AC 默认展开朝上、收起朝下，与 148 观感相反） |
+| 可展开行（扩展）与宫格分组不要高亮底色 | `ExpandableHeaderItem.kt` 的 header Row 删 `.background(surfaceBright)`；`MenuGridContainer.kt` 的 `applyGridGroupStyle` 删 `.background(backgroundColor)`（`isSticky` 时它是 `surface`，会把顶部 4 个按钮和「扩展」行托成亮块） |
+| 扩展行不显示扩展名列表（`Global Speed, 翻…`） | `ExtensionsMenuItemProvider.kt` 的 `ExtensionsStatus.summary` 的 `actions` 分支返回 `null` |
+| 主页菜单左边留 12dp | `MenuFragment.kt` 贴右那块：`classicEdgeDp` 主页从 0 改 12（0dp 时「管理备份和同步的内容」会被屏幕右缘裁掉最后一个字） |
 
 **坑（都在 162 上踩过，编译期报错）**：
 
