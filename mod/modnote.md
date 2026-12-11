@@ -246,6 +246,13 @@ expandedOffset = (when (args.accessPoint) { MenuAccessPoint.Home -> 56; else -> 
 
 末尾 `(数字)` 用的是 `replace(Regex("""\s*\(\d+\)\s*$"""), "")`，只吃「空格 + 纯数字括号 + 结尾」，扩展名里正常的括号标注不会被误伤。实测 161.0.1.115 生效（uBlock 的 `(0)` 消失）。
 
+**162 起换了位置**（`addons/ExtensionsMenuItemProvider.kt`，`MenuItem.kt` 不再参与主菜单渲染）：
+
+- 扩展行只显示「扩展」两个字：`ExtensionsStatus.summary` 的 `actions.isNotEmpty()` 分支返回 `null`。原来会显示 `Global Speed, 翻…` 这种扩展名列表，看起来像"一直显示排第一的那个扩展"
+- 展开列表 = 当前页有动作的扩展 + 没有动作的已安装扩展（后者点击进扩展管理页），保证展开能看到全部扩展；162 原本只列 `actions`，装了但当前页没动作的扩展会整个消失
+- 列表末尾的「管理扩展」项删掉：`subMenuItems = extensionItems(menuTarget, context),`，并把 `moreExtensionsItem()` **函数体一起删** —— 只删调用的话，未使用的私有函数会被 fenix 的 warningsAsErrors 判成编译错误
+- 箭头与底色在 AC 的 `ExpandableHeaderItem.kt`：胶囊背景删掉、行尾 16dp；**方向保持上游不要动**（展开 `chevron_up`、收起 `chevron_down`，148 就是这个观感）
+
 ### 6.5 标签预览的标题不再出现省略号 / 半截符号
 
 标签卡片（网格 `tabstray/ui/tabitems/TabGridTabItem.kt` 的 `Header`，列表 `TabListTabItem.kt`）原来用 `TextOverflow.Ellipsis`。直接把 overflow 改成 `Clip` 能去掉省略号，但 `Clip` 是**像素级**裁切，会把最后一个字或成对符号切一半 —— `』` 被切掉左半边，看起来就像一条 `-`。所以还得往前一步做**字符级截断**：
