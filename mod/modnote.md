@@ -88,7 +88,7 @@ expandedOffset = (when (args.accessPoint) { MenuAccessPoint.Home -> 56; else -> 
 - **渲染**（布局、分隔线、形状）：AC 的 `mozilla.components.compose.menu.ui.Menu`，具体文件 `MenuListItemGroup.kt`（列表分组）、`MenuListItem.kt`（列表项）、`MenuGridContainer.kt`（宫格分组）、`MenuListItemCommon.kt`（徽标等）
 - fenix 自己的 `compose/MenuItem.kt` 不再参与主菜单渲染——161 里写在它里面的「去亮块 + drawLine 底线」在 162 上是死代码
 
-所以 148 的菜单观感要在 AC 侧复刻（白名单已放开这 4 个文件）：
+所以 148 的菜单观感要在 AC 侧复刻（白名单里的 AC 文件：`MenuListItem.kt`、`MenuListItemGroup.kt`、`MenuGridContainer.kt`、`MenuListItemCommon.kt`、`ExpandableHeaderItem.kt`）：
 
 | 148 的效果 | 162 的位置 |
 |---|---|
@@ -98,6 +98,10 @@ expandedOffset = (when (args.accessPoint) { MenuAccessPoint.Home -> 56; else -> 
 | 行尾徽标去胶囊背景 | `MenuListItemCommon.kt` 的 `MenuListItemBadge`：删 `clip` + `background` |
 | 库分组单列、页面控制保持 4 格 | `*MenuConfiguration.kt` 里只把 `LIBRARY_GROUP_ID` 那段 `presentationMode` 改 `Row`；页面控制（Back/Forward/Share/Refresh）**必须留在 Grid** |
 | 扩展行不显示扩展名/数量、扩展项截断 | `addons/ExtensionsMenuItemProvider.kt`：`title`、`summary` 里的 label 过 `fitClassicMenuLabel()`；`actionButtonText = null`；`badge = null` |
+| 菜单顶边：状态栏下方再留主页 56dp / 网页 64dp | `MenuFragment.kt` 的 `setupBottomSheet`：`setFitToContents(false)` + `expandedOffset`（原实现只靠 `view.setPadding(top = 状态栏)`，菜单会紧贴状态栏） |
+| 展开箭头去胶囊背景 + 行尾 16dp | AC `ExpandableHeaderItem.kt` 的 `ChevronBadge`：删 `Modifier.background(surfaceContainerHigh, shapes.large)`，`padding(end = 16.dp)` |
+| 没有「更多」这一层，子项平铺 | `BrowseMenuConfiguration.kt` 的 `TOOLS_GROUP_ID`：删掉 `More(listOf(...))` 包装，保留项直接写进 `items` |
+| 扩展展开能看到全部已装扩展 | `addons/ExtensionsMenuItemProvider.kt` 的 `extensionItems()`：`actions` 之后追加 `installed` 里没有 action 的扩展（点击进扩展管理页） |
 
 **坑（都在 162 上踩过，编译期报错）**：
 
@@ -107,6 +111,20 @@ expandedOffset = (when (args.accessPoint) { MenuAccessPoint.Home -> 56; else -> 
 4. `drawBehind { }` 的 lambda 不是 `@Composable` 上下文，`MaterialTheme.colorScheme` 要提前在 Composable 里取成局部变量
 5. 用 `replace(锚点, 新内容)` 插代码时**必须把锚点本身拼回去**（例如 `class XXX(` 那行），否则声明行被吃掉，后面全是语法错误
 6. 宫格改单列别用无差别 `sed`：162 里 `presentationMode = Grid` 有两处，页面控制那组必须保持 Grid
+7. `fitToContents = false` 编译不过：`Cannot access 'field fitToContents: Boolean': it is private`（BottomSheetBehavior 只有 `setFitToContents()`，没有 public getter）→ 必须写 `setFitToContents(false)`；`expandedOffset` 有 public getter/setter，可以直接当属性用
+8. 顶边改成 `expandedOffset` 后，`view.setPadding(0, systemBarInsets.top, ...)` 的 top 要改成 0，否则状态栏高度会被算两次
+9. 「更多」不是配置项而是 `More(...)` 包装出来的可展开项，任何靠改入口/默认展开状态的做法都不如直接删掉这层包装（148 里本来就是平铺）
+10. 扩展展开的默认行为只列「当前页有动作」的扩展（`actions` 来自 `webExtensionMenuActionsWithoutIcons`），装了但当前页无动作的扩展不会出现，需要自己补
+
+### 3.2 构建偶发挂死 / 僵尸 run（2026-12-11）
+
+162.104 这一轮连续挂了两类，都记一下：
+
+- **编译错误类**：`MenuFragment.kt: fitToContents` 私有字段（见 §3.1 第 7 条），改 `setFitToContents(false)` 后通过
+- **runner 挂死类**：`Build Fenix debug APK` 卡 30+ 分钟无输出，或者 step 被标 `cancelled` 但 run 一直 `in_progress`；`POST /actions/runs/{id}/cancel` 返回 202 也无效。处理办法还是老一套：改 `concurrency.group` 组名（v8→v9→v10），新 run 就不会被僵尸阻塞
+- 现在 CI 侧加了两道保险（`build-classic-debug.yml`）：
+  - `Build Fenix debug APK` 用 `timeout --signal=KILL 1500` 包住 `./mach gradle`，单次 25 分钟没结果就杀进程、进入下一次 attempt（3 次重试照旧）
+  - `GRADLE_OPTS` 带 `org.gradle.internal.http.connectionTimeout=60000` / `socketTimeout=180000` / `repository.max.tentatives=3`，依赖下载挂住时自己超时重试
 
 ### 4. 标签页管理顶栏
 
