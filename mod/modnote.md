@@ -130,6 +130,27 @@ expandedOffset = (when (args.accessPoint) { MenuAccessPoint.Home -> 56; else -> 
   - `Build Fenix debug APK` 用 `timeout --signal=KILL 1500` 包住 `./mach gradle`，单次 25 分钟没结果就杀进程、进入下一次 attempt（3 次重试照旧）
   - `GRADLE_OPTS` 带 `org.gradle.internal.http.connectionTimeout=60000` / `socketTimeout=180000` / `repository.max.tentatives=3`，依赖下载挂住时自己超时重试
 
+### 3.3 163+ 适配：菜单补丁的锚点策略（2026-12-11 重构）
+
+162 的菜单补丁一开始是「整块精确文本匹配」，上游一改缩进/文案就整块跳过。现在改成按结构匹配，163 迭代时先看这份表：
+
+| 补丁 | 锚点方式 | 失配时的行为 |
+|---|---|---|
+| 菜单宽度 265dp | 正则找 `fun calculateMenuSheetWidth(): Int {`，在函数体首行插入 Home 分支 | 只 warning，宽度保持上游 300dp |
+| 贴右 12dp + 网页右缩 28dp | 正则找 `bottomSheet?.setBackgroundResource(...)` 行（`?` 有无都能匹配），按该行缩进拼代码 | 只 warning |
+| 菜单顶边 | ① 正则匹配 `view.setPadding(0, X.top, 0, X.bottom)` → top 归零；② 正则找 `maxWidth = calculateMenuSheetWidth()` 且上方 400 字符内含 `BottomSheetBehavior` → 前面插入 `setFitToContents(false)` + `expandedOffset` | 两处各自独立，命中一处就生效 |
+| 「更多」平铺 | 括号深度扫描 `More(` 块（不依赖条目内容），删包装后按 28 空格缩进平铺 | warning，菜单里会重新出现「更多」 |
+| 库分组 Row | 字符串 `id = LIBRARY_GROUP_ID` + `presentationMode = Grid` | warning |
+| 扩展项截断/去角标/去数量/去副标题 | 4 个精确锚点**逐项独立**替换（不再整块放弃），副标题用正则 `actions.isNotEmpty() -> MenuItemSummary(...)` | 未命中的项单独列出 warning，其余照常生效 |
+| 扩展展开补齐 | 整个 `extensionItems()` 函数体精确匹配（重写函数，不好用正则），调用点用正则 `extensionItems\(menuTarget\)` | 只 warning |
+| 展开箭头 | 精确块匹配；失配则走次锚点（只删胶囊背景、间距保持上游）；`16.dp` 依赖能加 `import androidx.compose.ui.unit.dp`，加不上就退回原间距 | 次锚点或 warning |
+| 展开行/宫格底色 | 正则删 `.background(MaterialTheme.colorScheme.surfaceBright)` / `.background(backgroundColor)` | warning |
+| AC 分组直角+底线 | 精确块；失配走次锚点（只去 `backgroundColor`） | 次锚点或 warning |
+
+原则：**能正则就别写死文本，能分开就别整块绑定**；任何一处失配都不许让构建失败（`apply_block` 对不存在的文件只 warning，python 内部只 `SystemExit(0)`）。
+
+163 发布后第一次构建，看 Inject 日志里有没有 `::warning::` 提到上面这些关键词，就能立刻知道哪一块要补锚点。
+
 ### 4. 标签页管理顶栏
 
 161 的顶栏是 Material3 `PrimaryTabRow`，子项自动均分整宽，默认四个 Tab：私密标签页 / 普通标签 / 标签组 / 同步标签。
