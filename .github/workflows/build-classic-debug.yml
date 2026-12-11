@@ -28,7 +28,7 @@ permissions:
   actions: write
 
 concurrency:
-  group: firefox-classic-debug-build-v8
+  group: firefox-classic-debug-build-v9
   cancel-in-progress: true
 
 jobs:
@@ -321,6 +321,13 @@ jobs:
       - name: Build Fenix debug APK
         working-directory: mozilla-central
         shell: bash
+        timeout-minutes: 75
+        env:
+          # 网络卡住时让 Gradle 自己超时重试，而不是无限挂起（runner 上偶发依赖下载挂死）。
+          GRADLE_OPTS: >-
+            -Dorg.gradle.internal.http.connectionTimeout=60000
+            -Dorg.gradle.internal.http.socketTimeout=180000
+            -Dorg.gradle.internal.repository.max.tentatives=3
         run: |
           set -uo pipefail
           for attempt in 1 2 3; do
