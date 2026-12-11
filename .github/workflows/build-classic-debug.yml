@@ -28,7 +28,7 @@ permissions:
   actions: write
 
 concurrency:
-  group: firefox-classic-debug-build-v9
+  group: firefox-classic-debug-build-v10
   cancel-in-progress: true
 
 jobs:
@@ -344,7 +344,9 @@ jobs:
               LINT_ARGS=""
               echo "::warning::R8 优化连续两次失败，回退到未优化构建（APK 会更大、dex 更多）"
             fi
-            if ./mach gradle fenix:assembleRelease $R8_ARGS $LINT_ARGS --stacktrace; then
+            # 单次 gradle 最多 25 分钟：挂死时 timeout 直接杀进程并进入下一次 attempt，
+            # 避免 runner 上「卡住半小时不出结果、cancel 还无效」的情况。
+            if timeout --signal=KILL 1500 ./mach gradle fenix:assembleRelease $R8_ARGS $LINT_ARGS --stacktrace; then
               echo "::endgroup::"
               exit 0
             else
