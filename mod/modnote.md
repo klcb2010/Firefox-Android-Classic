@@ -251,7 +251,7 @@ expandedOffset = (when (args.accessPoint) { MenuAccessPoint.Home -> 56; else -> 
 - 扩展行只显示「扩展」两个字：`ExtensionsStatus.summary` 的 `actions.isNotEmpty()` 分支返回 `null`。原来会显示 `Global Speed, 翻…` 这种扩展名列表，看起来像"一直显示排第一的那个扩展"
 - 展开列表 = 当前页有动作的扩展 + 没有动作的已安装扩展（后者点击进扩展管理页），保证展开能看到全部扩展；162 原本只列 `actions`，装了但当前页没动作的扩展会整个消失
 - 列表末尾的「管理扩展」项删掉：`subMenuItems = extensionItems(menuTarget, context),`，并把 `moreExtensionsItem()` **函数体一起删** —— 只删调用的话，未使用的私有函数会被 fenix 的 warningsAsErrors 判成编译错误
-- 箭头与底色在 AC 的 `ExpandableHeaderItem.kt`：胶囊背景删掉、行尾 16dp；**方向保持上游不要动**（展开 `chevron_up`、收起 `chevron_down`，148 就是这个观感）
+- 箭头与底色在 AC 的 `ExpandableHeaderItem.kt`：胶囊背景删掉、行尾 16dp；**方向保持上游不要动** —— 162 是收起 `∨`（`chevron_down`）、展开 `∧`（`chevron_up`），与 148 源码一致。161 的菜单是二级页式，折叠态视觉上是 `>`、展开 `∧`，162 折叠态变成 `∨` 属图标差异，不是 bug（162.105 一度对调成「收起 ∧ / 展开 ∨」，162.106 已还原）
 
 ### 6.5 标签预览的标题不再出现省略号 / 半截符号
 
