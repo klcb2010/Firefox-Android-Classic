@@ -62,6 +62,7 @@
 - 启动图标换成紫色渐变，release 用 Nightly 紫狐狸 + 透明背景
 - 中文界面：APK 打包后注入官方 multi-locale `omni.ja`，扩展菜单不再显示英文
 - 小米/红米：忽略 MIUI 自身触发的 StrictMode `DiskReadViolation`，避免启动崩溃
+- 菜单相关补丁按结构匹配（宽度、顶边、分组、展开行、底色），上游小改版（163+）改文案或缩进也不会整块失效
 
 细节、调参记录与维护方式见 [mod/modnote.md](mod/modnote.md)。
 
