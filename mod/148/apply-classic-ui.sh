@@ -3690,6 +3690,25 @@ if t.count(old) != 1:
     print("::warning::AC 展开箭头：锚点匹配 %d 次，跳过" % t.count(old))
     raise SystemExit(0)
 t = t.replace(old, new, 1)
+
+# 箭头方向：148 的观感是「收起时朝上、展开时朝下」，AC 默认的 up/down 是反的，这里对调。
+arrow_old = """            painter =
+                if (isExpanded) {
+                    painterResource(id = iconsR.drawable.mozac_ic_chevron_up_20)
+                } else {
+                    painterResource(id = iconsR.drawable.mozac_ic_chevron_down_20)
+                },"""
+arrow_new = """            // 经典 UI：收起时箭头朝上、展开时朝下（与 148 一致，AC 默认方向是反的）。
+            painter =
+                if (isExpanded) {
+                    painterResource(id = iconsR.drawable.mozac_ic_chevron_down_20)
+                } else {
+                    painterResource(id = iconsR.drawable.mozac_ic_chevron_up_20)
+                },"""
+if t.count(arrow_old) != 1:
+    print("::warning::AC 展开箭头：方向锚点匹配 %d 次，跳过方向对调" % t.count(arrow_old))
+else:
+    t = t.replace(arrow_old, arrow_new, 1)
 if "import androidx.compose.ui.unit.dp" not in t:
     imp = "import androidx.compose.ui.res.stringResource\n"
     if imp not in t:
