@@ -3709,6 +3709,18 @@ if t.count(arrow_old) != 1:
     print("::warning::AC 展开箭头：方向锚点匹配 %d 次，跳过方向对调" % t.count(arrow_old))
 else:
     t = t.replace(arrow_old, arrow_new, 1)
+
+# 展开行（扩展）原本有 surfaceBright 高亮底色，与其它行不一致，去掉后统一用菜单大背景。
+bg_old = """                modifier
+                    .onSizeChanged { headerHeight = it.height }
+                    .background(MaterialTheme.colorScheme.surfaceBright)"""
+bg_new = """                modifier
+                    .onSizeChanged { headerHeight = it.height }
+                    // 经典 UI：展开行不用高亮底色，统一用菜单大背景。"""
+if t.count(bg_old) != 1:
+    print("::warning::AC 展开行背景：锚点匹配 %d 次，跳过" % t.count(bg_old))
+else:
+    t = t.replace(bg_old, bg_new, 1)
 if "import androidx.compose.ui.unit.dp" not in t:
     imp = "import androidx.compose.ui.res.stringResource\n"
     if imp not in t:
