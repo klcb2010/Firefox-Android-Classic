@@ -1,0 +1,102 @@
+name: Push release to WeChat (PushPlus)
+
+on:
+  # 仅由打包流程显式触发（或手动补推），不再监听 workflow_run，避免误通知
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag（留空 = 最新一次）"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pushplus-notify
+  cancel-in-progress: false
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check token
+        env:
+          TOKEN: ${{ secrets.PUSHPLUS_TOKEN }}
+        run: |
+          if [[ -z "$TOKEN" ]]; then
+            echo "::warning::PUSHPLUS_TOKEN 未配置，跳过推送"
+            echo "SKIP=1" >> "$GITHUB_ENV"
+          else
+            echo "token configured"
+          fi
+
+      - name: Send to PushPlus
+        if: env.SKIP != '1'
+        env:
+          TOKEN: ${{ secrets.PUSHPLUS_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_INPUT: ${{ inputs.tag }}
+          RUN_CREATED_AT: ${{ github.event.workflow_run.created_at }}
+        run: |
+          set -uo pipefail
+          if [[ -n "${TAG_INPUT:-}" ]]; then
+            URL="https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/tags/${TAG_INPUT}"
+          else
+            URL="https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/latest"
+          fi
+          echo "fetch: $URL"
+          curl -sSL --max-time 60 \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "$URL" -o /tmp/rel.json
+          python3 - <<'PY'
+          import json, os, urllib.request
+
+          rel = json.load(open('/tmp/rel.json'))
+          if 'tag_name' not in rel:
+              raise SystemExit('release not found: %s' % json.dumps(rel)[:200])
+
+          run_created = (os.environ.get('RUN_CREATED_AT') or '').strip()
+          published = (rel.get('published_at') or '').strip()
+          if run_created and published:
+              print('release published_at: %s / run created_at: %s' % (published, run_created))
+              if published < run_created:
+                  print('本次构建没有产出新 release（最新是 %s），跳过推送' % rel['tag_name'])
+                  raise SystemExit(0)
+
+          token = os.environ['TOKEN']
+          assets = rel.get('assets') or []
+          apk = next((a for a in assets if a['name'].lower().endswith('.apk')), None)
+
+          rows = ['<h3>%s</h3>' % rel['name']]
+          rows.append('<p>tag：%s</p>' % rel['tag_name'])
+          rows.append('<p>发布：%s</p>' % (rel.get('published_at') or '')[:19].replace('T', ' '))
+          if apk:
+              rows.append('<p>APK：%s（%.1f MB）</p>' % (apk['name'], apk['size'] / 1048576.0))
+              rows.append('<p><a href="%s">点此下载 APK</a></p>' % apk['browser_download_url'])
+          rows.append('<p><a href="%s">Release 页面</a></p>' % rel['html_url'])
+          body = (rel.get('body') or '').strip()
+          if body:
+              rows.append('<hr><pre>%s</pre>' % body[:800])
+
+          payload = {
+              'token': token,
+              'title': '新版火狐诞生',
+              'content': '\n'.join(rows),
+              'template': 'html',
+          }
+          req = urllib.request.Request(
+              'https://www.pushplus.plus/send',
+              data=json.dumps(payload).encode(),
+              headers={'Content-Type': 'application/json'})
+          resp = urllib.request.urlopen(req, timeout=30).read().decode()
+          print('pushplus response:', resp)
+          if '"code":200' not in resp:
+              raise SystemExit('pushplus send failed')
+          PY
+
+      - name: Summary
+        if: env.SKIP != '1'
+        run: echo "推送完成" >> $GITHUB_STEP_SUMMARY

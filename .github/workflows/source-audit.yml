@@ -1,0 +1,57 @@
+name: Classic UI source audit
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: "Mozilla Firefox source tag, branch, or commit"
+        required: true
+        default: "FIREFOX_161_0_RELEASE"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: source-audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout mod repository
+        uses: actions/checkout@v4
+
+      - name: Install ripgrep
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ripgrep
+
+      - name: Fetch only Android frontend source
+        env:
+          SOURCE_REF: ${{ inputs.source_ref }}
+        run: |
+          git init mozilla-central
+          git -C mozilla-central remote add origin https://github.com/mozilla-firefox/firefox.git
+          git -C mozilla-central fetch --filter=blob:none --depth=1 origin "$SOURCE_REF"
+          git -C mozilla-central sparse-checkout init --cone
+          git -C mozilla-central sparse-checkout set mobile/android/fenix mobile/android/android-components
+          git -C mozilla-central checkout --detach FETCH_HEAD
+
+      - name: Apply classic UI overrides
+        run: |
+          chmod +x mod/apply-classic-ui.sh scripts/inspect-ui.sh
+          mod/apply-classic-ui.sh mozilla-central
+
+      - name: Audit patched Android frontend
+        run: |
+          scripts/inspect-ui.sh mozilla-central | tee classic-ui-audit.txt
+
+      - name: Upload audit report
+        uses: actions/upload-artifact@v4
+        with:
+          name: classic-ui-source-audit
+          path: classic-ui-audit.txt
+          if-no-files-found: error
+          retention-days: 14
