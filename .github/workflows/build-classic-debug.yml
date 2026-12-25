@@ -1,0 +1,536 @@
+name: Build Firefox Android Classic (release)
+
+on:
+  # Editing the build pipeline also validates it immediately.
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/build-classic-debug.yml
+      - mod/148/**
+      # 文档改动不产出新版本：mod/148/README.md 之类的说明文件无需重打包。
+      - '!mod/148/**/*.md'
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: "Mozilla Firefox source ref（留空 = 自动取上游最新正式版 tag）"
+        required: false
+      classic_ref:
+        description: "Classic UI baseline used by mod/148"
+        required: false
+        default: "FIREFOX_148_0_2_RELEASE"
+      version_name:
+        description: "Output APK / artifact version suffix（留空 = 自动递增）"
+        required: false
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: firefox-classic-debug-build-v10
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    env:
+      SOURCE_REF: ${{ inputs.source_ref || '' }}
+      CLASSIC_REF: ${{ inputs.classic_ref || 'FIREFOX_148_0_2_RELEASE' }}
+      VERSION_NAME: ${{ inputs.version_name || '' }}
+      # 上游主线锁定：留空 = 自动跟最新正式版；填 '161' 之类可临时锁在某条线上。
+      UPSTREAM_MAJOR: ''
+    timeout-minutes: 90
+    steps:
+      - name: Checkout mod repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Verify signing keystore
+        shell: bash
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KS_KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -uo pipefail
+          if [[ -z "${KS_B64:-}" ]]; then
+            echo "::warning::ANDROID_KEYSTORE_BASE64 未配置，将使用 debug 签名"
+            echo "SIGN_MODE=debug" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          B64="$(printf '%s' "$KS_B64" | tr -d '[:space:]')"
+          echo "base64 chars: ${#B64} head: ${B64:0:10}"
+          pad=$(( 4 - ${#B64} % 4 ))
+          if [[ "$pad" -ne 4 ]]; then B64="${B64}$(printf '=%.0s' $(seq 1 $pad))"; fi
+          if ! printf '%s' "$B64" | base64 -d > /tmp/release.keystore 2>/tmp/b64err; then
+            echo "::error::keystore base64 解码失败: $(cat /tmp/b64err)"; exit 1
+          fi
+          SZ="$(stat -c%s /tmp/release.keystore)"
+          MAGIC="$(od -An -tx1 -N4 /tmp/release.keystore | tr -d ' \n')"
+          echo "keystore: $SZ bytes magic=$MAGIC"
+          if [[ "$SZ" -lt 500 ]]; then echo "::error::keystore 只有 $SZ 字节，base64 可能不完整"; exit 1; fi
+          KLIST="$(keytool -list -keystore /tmp/release.keystore -storepass "${KS_STORE_PASS}" 2>&1 || true)"
+          if ! grep -qi 'PrivateKeyEntry' <<< "$KLIST"; then
+            echo "::error::keystore 打开失败（密码错？）或没有私钥条目"
+            echo "$KLIST" | head -15
+            exit 1
+          fi
+          ALIAS="${KS_KEY_ALIAS:-}"
+          if [[ -z "$ALIAS" ]] || ! grep -q "^${ALIAS}," <<< "$KLIST"; then
+            ALIAS="$(grep -i 'PrivateKeyEntry' <<< "$KLIST" | head -1 | cut -d, -f1)"
+            echo "auto-detected alias: $ALIAS"
+          fi
+          if [[ -z "$ALIAS" ]]; then echo "::error::无法确定密钥别名"; exit 1; fi
+          echo "key alias: $ALIAS"
+          echo "SIGN_MODE=keystore" >> "$GITHUB_ENV"
+          echo "RESOLVED_KEY_ALIAS=$ALIAS" >> "$GITHUB_ENV"
+          echo "签名配置验证通过，可以开始构建"
+
+      - name: Resolve upstream ref and version name
+        id: ver
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # 上游源码基准：没手动指定就取官方最新正式版 tag（不再写死默认值）
+          if [[ -z "${SOURCE_REF:-}" ]]; then
+            SOURCE_REF="$(git ls-remote --tags --refs https://github.com/mozilla-firefox/firefox.git \
+              | awk -F/ '{print $NF}' \
+              | grep -E "^FIREFOX_${UPSTREAM_MAJOR:-[0-9]+}_[0-9]+(_[0-9]+)?_RELEASE$" \
+              | while IFS= read -r t; do
+                  printf '%s %s\n' "$(printf '%s' "$t" | sed -E 's/^FIREFOX_//; s/_RELEASE$//; s/_/./g')" "$t"
+                done \
+              | sort -V -k1,1 \
+              | tail -n 1 \
+              | awk '{print $2}')"
+            if [[ -z "$SOURCE_REF" ]]; then
+              echo "::error::无法从上游解析最新正式版 tag"
+              exit 1
+            fi
+            echo "SOURCE_REF=$SOURCE_REF" >> "$GITHUB_ENV"
+            echo "自动选用上游版本：$SOURCE_REF"
+          fi
+
+          # FIREFOX_161_0_1_RELEASE -> 161.0.1
+          UPSTREAM_VERSION="$(printf '%s' "$SOURCE_REF" | sed -E 's/^FIREFOX_//; s/_RELEASE$//; s/_/./g')"
+          echo "UPSTREAM_VERSION=$UPSTREAM_VERSION" >> "$GITHUB_ENV"
+          echo "上游版本：$UPSTREAM_VERSION"
+
+          if [[ -n "${VERSION_NAME:-}" ]]; then
+            echo "Using provided version: $VERSION_NAME"
+            echo "version=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+            echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
+            exit 0
+          fi
+
+          # 版本号 = 上游完整版本 + 本地构建号（<上游版本>.100 起，每次 +1）
+          git fetch --tags --force --quiet origin 2>/dev/null || true
+          LATEST="$(git tag -l "Firefox-Android-Classic-${UPSTREAM_VERSION}.*" \
+            | sed -E "s|^Firefox-Android-Classic-${UPSTREAM_VERSION}\\.||" \
+            | grep -E '^[0-9]+$' \
+            | sort -n \
+            | tail -n 1 || true)"
+          if [[ -z "$LATEST" ]] || (( LATEST < 100 )); then
+            NEXT="${UPSTREAM_VERSION}.100"
+          else
+            NEXT="${UPSTREAM_VERSION}.$((LATEST + 1))"
+          fi
+
+          echo "Upstream: $SOURCE_REF ($UPSTREAM_VERSION) | previous: ${LATEST:-none} | next: $NEXT"
+          echo "version=$NEXT" >> "$GITHUB_OUTPUT"
+          echo "VERSION_NAME=$NEXT" >> "$GITHUB_ENV"
+
+      - name: Cache Mozilla Firefox source tree
+        uses: actions/cache@v4
+        with:
+          path: mozilla-central
+          key: firefox-source-v2-${{ runner.os }}-${{ env.SOURCE_REF }}
+          restore-keys: |
+            firefox-source-v2-${{ runner.os }}-
+
+      - name: Prepare cached Mozilla source tree
+        run: |
+          if [[ -d mozilla-central/.git ]]; then
+            git -C mozilla-central reset --hard HEAD
+            git -C mozilla-central clean -fdx
+          else
+            git -c init.defaultBranch=main init mozilla-central
+            git -C mozilla-central remote add origin https://github.com/mozilla-firefox/firefox.git
+          fi
+
+      - name: Reuse cached Mozilla Firefox source
+        id: source-cache
+        env:
+          SOURCE_REF: ${{ env.SOURCE_REF }}
+        run: |
+          git -C mozilla-central remote set-url origin https://github.com/mozilla-firefox/firefox.git
+          CACHED_REF_FILE="mozilla-central/.git/cached-source-ref"
+
+          if [[ -f "$CACHED_REF_FILE" ]] && [[ "$(cat "$CACHED_REF_FILE")" == "$SOURCE_REF" ]] && git -C mozilla-central rev-parse --verify HEAD >/dev/null 2>&1; then
+            echo "Reusing cached Firefox source: $SOURCE_REF"
+            git -C mozilla-central checkout --detach --force HEAD
+          else
+            echo "Cached source does not match $SOURCE_REF; fetching source once."
+            git -C mozilla-central fetch --filter=blob:none --depth=1 origin "$SOURCE_REF"
+            git -C mozilla-central checkout --detach --force FETCH_HEAD
+            printf '%s' "$SOURCE_REF" > "$CACHED_REF_FILE"
+          fi
+
+      - name: Save Mozilla source cache immediately
+        uses: actions/cache/save@v4
+        with:
+          path: mozilla-central
+          key: firefox-source-v2-${{ runner.os }}-${{ env.SOURCE_REF }}
+
+      - name: Verify Mozilla source cache is saved
+        run: |
+          test -d mozilla-central/.git
+          test -f mozilla-central/.git/cached-source-ref
+          test "$(cat mozilla-central/.git/cached-source-ref)" = "${{ env.SOURCE_REF }}"
+          git -C mozilla-central rev-parse --verify HEAD
+          echo "::notice::Mozilla source cache saved or already present for ${{ env.SOURCE_REF }}."
+
+      - name: Inject mod/148 into current Firefox source
+        run: |
+          chmod +x mod/148/*.sh
+          mod/148/apply.sh mozilla-central "$CLASSIC_REF"
+          git -C mozilla-central diff --check
+          git -C mozilla-central diff --stat -- mobile/android/fenix
+
+      - name: Cache Android build dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.mozbuild/android-sdk-*
+            ~/.mozbuild/android-ndk-*
+            ~/.mozbuild/jdk-*
+            ~/.mozbuild/package-frontend
+            ~/.mozbuild/toolchains
+            ~/.mozbuild/embedded-uniffi-bindgen
+            ~/.mozbuild/nimbus-fml
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: firefox-android-v2-${{ runner.os }}-${{ env.SOURCE_REF }}-${{ env.CLASSIC_REF }}
+          restore-keys: |
+            firefox-android-v2-${{ runner.os }}-
+
+      - name: Route Maven Central through mirrors
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.gradle/init.d"
+          cp "$GITHUB_WORKSPACE/mod/scripts/maven-mirrors.gradle" "$HOME/.gradle/init.d/00-maven-mirrors.gradle"
+          echo "installed init script: $(wc -l < "$HOME/.gradle/init.d/00-maven-mirrors.gradle") lines"
+
+      - name: Bootstrap Firefox for Android
+        working-directory: mozilla-central
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf "$HOME/.mozbuild/android-ndk-r30"
+          ./mach --no-interactive bootstrap --application-choice="GeckoView/Firefox for Android"
+          touch mozconfig
+          grep -q -- '--enable-artifact-builds' mozconfig || echo 'ac_add_options --enable-artifact-builds' >> mozconfig
+          grep -Eq '^[[:space:]]*ac_add_options[[:space:]]+--target=aarch64([[:space:]]|$)' mozconfig || echo 'ac_add_options --target=aarch64' >> mozconfig
+          grep -q 'MOZ_OBJDIR' mozconfig || echo 'mk_add_options MOZ_OBJDIR=./objdir-frontend' >> mozconfig
+          echo "== mozconfig =="
+          cat mozconfig
+
+      - name: Install Android host toolchains
+        working-directory: mozilla-central
+        shell: bash
+        run: |
+          set -euo pipefail
+          install_mozbuild_tool() {
+            local tool_name="$1"
+            local toolchain_name="$2"
+            local source_path
+            local destination="$HOME/.mozbuild/$tool_name/$tool_name"
+            echo "== Fetch $tool_name toolchain =="
+            ./mach artifact toolchain --from-build "$toolchain_name" --verbose
+            source_path="$(find "$PWD" "$HOME/.mozbuild" -type f -name "$tool_name" -print -quit)"
+            if [[ -z "$source_path" ]]; then
+              echo "::error::Unable to find executable $tool_name after fetching $toolchain_name."
+              find "$PWD" "$HOME/.mozbuild" -maxdepth 8 -iname "*$tool_name*" -print || true
+              exit 1
+            fi
+            if [[ "$source_path" != "$destination" ]]; then
+              install -D -m 0755 "$source_path" "$destination"
+            else
+              chmod 0755 "$destination"
+            fi
+            test -x "$destination"
+            echo "Installed $tool_name to $destination"
+          }
+          install_mozbuild_tool embedded-uniffi-bindgen linux64-embedded-uniffi-bindgen
+          install_mozbuild_tool nimbus-fml linux64-nimbus-fml
+          test -x "$HOME/.mozbuild/embedded-uniffi-bindgen/embedded-uniffi-bindgen"
+          test -x "$HOME/.mozbuild/nimbus-fml/nimbus-fml"
+
+      - name: Check Gradle Kotlin DSL plugin repository
+        working-directory: mozilla-central
+        shell: bash
+        run: |
+          set -euo pipefail
+          plugin_pom="https://plugins.gradle.org/m2/org/gradle/kotlin/kotlin-dsl/org.gradle.kotlin.kotlin-dsl.gradle.plugin/6.7.6/org.gradle.kotlin.kotlin-dsl.gradle.plugin-6.7.6.pom"
+          curl --fail --location --silent --show-error --retry 4 --retry-all-errors --retry-delay 3 --connect-timeout 20 --max-time 60 "$plugin_pom" -o /tmp/kotlin-dsl-plugin.pom
+          grep -q '<project' /tmp/kotlin-dsl-plugin.pom
+
+      - name: Build current GeckoView artifacts
+        working-directory: mozilla-central
+        shell: bash
+        run: |
+          set -uo pipefail
+          for attempt in 1 2 3; do
+            echo "::group::GeckoView build attempt $attempt/3"
+            if ./mach build; then
+              echo "::endgroup::"
+              exit 0
+            else
+              status=$?
+              echo "::endgroup::"
+              if [[ "$attempt" -lt 3 ]]; then
+                echo "::warning::GeckoView build attempt $attempt failed (exit $status); retrying after 20 seconds."
+                sleep 20
+              fi
+            fi
+          done
+          echo "::error::GeckoView build failed after 3 attempts."
+          exit 1
+
+      - name: Inject wallpaper source into every gradle rootDir candidate
+        working-directory: mozilla-central
+        shell: bash
+        run: |
+          set -euo pipefail
+          URL="https://assets.mozilla.net/mobile-wallpapers/android"
+          for D in objdir-frontend/gradle mobile/android/fenix; do
+            mkdir -p "$D"
+            printf '%s\n' "$URL" > "$D/.wallpaper_url"
+            echo "wrote $D/.wallpaper_url -> $(cat "$D/.wallpaper_url")"
+          done
+          echo "--- verify candidates ---"
+          for D in objdir-frontend/gradle mobile/android/fenix; do
+            if [[ -s "$D/.wallpaper_url" ]]; then echo "OK  $D/.wallpaper_url"; else echo "MISSING $D/.wallpaper_url"; fi
+          done
+
+      - name: Build Fenix debug APK
+        working-directory: mozilla-central
+        shell: bash
+        timeout-minutes: 75
+        env:
+          # 网络卡住时让 Gradle 自己超时重试，而不是无限挂起（runner 上偶发依赖下载挂死）。
+          GRADLE_OPTS: >-
+            -Dorg.gradle.internal.http.connectionTimeout=60000
+            -Dorg.gradle.internal.http.socketTimeout=180000
+            -Dorg.gradle.internal.repository.max.tentatives=3
+        run: |
+          set -uo pipefail
+          for attempt in 1 2 3; do
+            echo "::group::Fenix APK build attempt $attempt/3"
+            # 1) R8 优化 + 跳过 lint   2) R8 优化 + 不跳过 lint   3) 兜底：关闭优化
+            if [[ "$attempt" -eq 1 ]]; then
+              R8_ARGS=""
+              LINT_ARGS="-x lintVitalAnalyzeRelease -x lintVitalRelease"
+            elif [[ "$attempt" -eq 2 ]]; then
+              R8_ARGS=""
+              LINT_ARGS=""
+            else
+              R8_ARGS="-PdisableOptimization"
+              LINT_ARGS=""
+              echo "::warning::R8 优化连续两次失败，回退到未优化构建（APK 会更大、dex 更多）"
+            fi
+            # 单次 gradle 最多 25 分钟：挂死时 timeout 直接杀进程并进入下一次 attempt，
+            # 避免 runner 上「卡住半小时不出结果、cancel 还无效」的情况。
+            if timeout --signal=KILL 1500 ./mach gradle fenix:assembleRelease $R8_ARGS $LINT_ARGS --stacktrace; then
+              echo "::endgroup::"
+              exit 0
+            else
+              status=$?
+              echo "::endgroup::"
+              if [[ "$attempt" -lt 3 ]]; then
+                echo "::warning::Fenix build attempt $attempt failed (exit $status); retrying after 20 seconds."
+                sleep 20
+              fi
+            fi
+          done
+          echo "::error::Fenix APK build failed after 3 attempts."
+          exit 1
+
+      - name: Collect APKs
+        working-directory: mozilla-central
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$VERSION_NAME" =~ ^[0-9]+([.][0-9]+)*$ ]] || { echo "::error::version_name 只能使用数字和点"; exit 1; }
+          mkdir -p ../apk-output
+          echo "== Generated Fenix release APKs =="
+          find . -type f -path '*/fenix/app/outputs/apk/release/*.apk' -print
+          APK_SOURCE="$(find . -type f -path '*/fenix/app/outputs/apk/release/*arm64-v8a*.apk' -print -quit)"
+          if [[ -z "$APK_SOURCE" ]]; then
+            echo "::error::没有生成 arm64-v8a ABI split APK。"
+            exit 1
+          fi
+          APK_OUTPUT="../apk-output/Firefox-Android-Classic-${VERSION_NAME}.apk"
+          cp "$APK_SOURCE" "$APK_OUTPUT"
+          if ! unzip -Z1 "$APK_OUTPUT" | grep -Fxq 'lib/arm64-v8a/libxul.so'; then
+            echo "::error::ARM64 APK 缺少 lib/arm64-v8a/libxul.so，禁止上传和发布。"
+            unzip -Z1 "$APK_OUTPUT" | grep -E '^lib/|libxul' || true
+            exit 1
+          fi
+          if ! unzip -Z1 "$APK_OUTPUT" | grep -Fxq 'lib/arm64-v8a/libmozglue.so'; then
+            echo "::error::APK 缺少 ARM64 libmozglue.so，禁止发布。"
+            exit 1
+          fi
+          echo "== ICON DIAGNOSTICS =="
+          echo "-- source tree icon files --"
+          ls -l mobile/android/fenix/app/src/main/res/mipmap-mdpi/ 2>/dev/null | head -5 || echo "no mipmap-mdpi"
+          md5sum mobile/android/fenix/app/src/main/res/drawable/ic_launcher_foreground.xml 2>/dev/null || true
+          echo "-- apk icon entries --"
+          unzip -l "$APK_OUTPUT" | grep -Ei 'mipmap|ic_launcher' | head -20 || echo "NO ICON ENTRIES IN APK"
+          echo "== END =="
+          DEX_COUNT="$(unzip -Z1 "$APK_OUTPUT" | grep -cE '^classes[0-9]*\.dex$' || true)"
+          echo "== APK packaging =="
+          echo "size: $(stat -c%s "$APK_OUTPUT") bytes"
+          echo "dex files: $DEX_COUNT"
+          if [[ "$DEX_COUNT" -gt 4 ]]; then
+            echo "::warning::APK 含 $DEX_COUNT 个 dex，说明本次是未优化的兜底构建（R8 未生效）"
+          else
+            echo "R8 optimization looks applied ($DEX_COUNT dex)"
+          fi
+          cp classic-ui-security-delta.txt ../apk-output/
+          find ../apk-output -maxdepth 1 -type f -print
+
+      - name: Inject multi-locale omni.ja into APK (zh-CN)
+        working-directory: mozilla-central
+        shell: bash
+        run: |
+          set -uo pipefail
+          VER="$(echo "${SOURCE_REF:-}" | sed -E 's/^FIREFOX_//; s/_RELEASE$//; s/_/./g')"
+          MULTI_URL="https://archive.mozilla.org/pub/fenix/releases/${VER}/android/fenix-${VER}-android-arm64-v8a/fenix-${VER}.multi.android-arm64-v8a.apk"
+          OMNI=/tmp/multi_omni.ja
+          echo "upstream version: $VER"
+          echo "multi apk: $MULTI_URL"
+          rm -f "$OMNI"
+          for i in 1 2 3; do
+            if curl -fsSL --max-time 900 -o /tmp/multi.apk "$MULTI_URL"; then
+              if unzip -p /tmp/multi.apk assets/omni.ja > "$OMNI" 2>/dev/null; then
+                if [[ "$(stat -c%s "$OMNI")" -gt 10000000 ]]; then break; fi
+              fi
+            fi
+            echo "::warning::multi apk fetch attempt $i failed"
+            sleep 15
+          done
+          echo "fetched omni.ja: $(stat -c%s "$OMNI" 2>/dev/null || echo 0) bytes"
+          rm -f /tmp/multi.apk
+          APK="$(ls ../apk-output/Firefox-Android-Classic-*.apk 2>/dev/null | head -1)"
+          if [[ -z "$APK" ]]; then echo "::warning::APK missing; skip"; exit 0; fi
+          APK="$(realpath "$APK")"
+          if [[ ! -s "$OMNI" ]]; then echo "::warning::multi omni.ja missing; skip APK injection"; exit 0; fi
+          echo "before: $(stat -c%s "$APK") bytes, omni.ja=$(unzip -lv "$APK" assets/omni.ja | tail -1)"
+          work="$(mktemp -d)"
+          mkdir -p "$work/assets"
+          cp "$OMNI" "$work/assets/omni.ja"
+          if ! ( cd "$work" && zip -X -0 -q "$APK" assets/omni.ja ); then
+            echo "::warning::zip replace failed"; rm -rf "$work"; exit 0
+          fi
+          rm -rf "$work"
+          echo "after zip: $(stat -c%s "$APK") bytes, omni.ja=$(unzip -lv "$APK" assets/omni.ja | tail -1)"
+          ZA="$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}" "${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}" -maxdepth 5 -name zipalign -type f 2>/dev/null | head -1)"
+          if [[ -n "$ZA" ]]; then
+            "$ZA" -f 4 "$APK" "$APK.aligned" && mv -f "$APK.aligned" "$APK" && echo "zipalign ok: $ZA"
+          else
+            echo "::warning::zipalign not found"
+          fi
+          echo "apk ready for signing: $(stat -c%s "$APK") bytes"
+
+      - name: Sign release APK
+        working-directory: mozilla-central
+        shell: bash
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KS_KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -uo pipefail
+          APK="$(ls ../apk-output/Firefox-Android-Classic-*.apk 2>/dev/null | head -1)"
+          if [[ -z "$APK" ]]; then echo "::error::APK not found for signing"; exit 1; fi
+          APK="$(realpath "$APK")"
+          AS="$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}" "${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}" -maxdepth 5 -name apksigner -type f 2>/dev/null | head -1)"
+          if [[ -z "$AS" ]]; then echo "::error::apksigner not found"; exit 1; fi
+          echo "apksigner: $AS"
+          if [[ "${SIGN_MODE:-debug}" == "keystore" ]]; then
+            echo "== using repository keystore (alias: ${RESOLVED_KEY_ALIAS:-${KS_KEY_ALIAS}}) =="
+            if [[ ! -s /tmp/release.keystore ]]; then
+              echo "::error::/tmp/release.keystore 丢失，前置验证未生效"; exit 1
+            fi
+            ALIAS="${RESOLVED_KEY_ALIAS:-${KS_KEY_ALIAS}}"
+            KP="${KS_KEY_PASS:-$KS_STORE_PASS}"
+            if ! "$AS" sign --ks /tmp/release.keystore --ks-pass "pass:${KS_STORE_PASS}" --ks-key-alias "$ALIAS" --key-pass "pass:${KP}" "$APK"; then
+              echo "::error::signing with repository keystore failed"
+              exit 1
+            fi
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 未配置，回退 debug 签名（每次签名都会变，无法覆盖安装）"
+            KS="$HOME/.android/debug.keystore"
+            if [[ ! -f "$KS" ]]; then
+              keytool -genkeypair -v -keystore "$KS" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1 || true
+            fi
+            if ! "$AS" sign --ks "$KS" --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey "$APK"; then
+              echo "::error::debug signing failed"; exit 1
+            fi
+          fi
+          echo "== signature =="
+          "$AS" verify --print-certs "$APK" | head -8
+          echo "signed apk: $(stat -c%s "$APK") bytes"
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Firefox-Android-Classic-${{ steps.ver.outputs.version }}
+          path: apk-output/*
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Drop stale release and tag if present
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          bash "$GITHUB_WORKSPACE/mod/scripts/drop-stale-release.sh" "Firefox-Android-Classic-${{ steps.ver.outputs.version }}"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: Firefox-Android-Classic-${{ steps.ver.outputs.version }}
+          name: Firefox Android Classic ${{ steps.ver.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          body: |
+            Firefox Android Classic ${{ steps.ver.outputs.version }}
+
+            GeckoView source: ${{ env.SOURCE_REF }}
+            Classic UI baseline: ${{ env.CLASSIC_REF }}
+            ARM64 native GeckoView runtime verified before publishing.
+          files: apk-output/Firefox-Android-Classic-*.apk
+          draft: false
+          prerelease: false
+          generate_release_notes: false
+
+      - name: Trigger release notification
+        if: success()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          bash "$GITHUB_WORKSPACE/mod/scripts/notify-release.sh" "Firefox-Android-Classic-${{ steps.ver.outputs.version }}"
+
+      - name: Remove generated build output while preserving cached source
+        if: always()
+        run: |
+          rm -rf mozilla-central/objdir-frontend
+          find mozilla-central/mobile/android -maxdepth 3 -type d -name build -prune -print -exec rm -rf {} + 2>/dev/null || true
